@@ -1,9 +1,20 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+} from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
+import { ContaPolicy } from '../auth/conta.policy';
 import { EmpresasService } from './empresas.service';
 import { CreateEmpresaDto } from './dto/create-empresa.dto';
 import { UpdateEmpresaDto } from './dto/update-empresa.dto';
 
 @Controller('empresas')
+@Can(ContaPolicy, 'empresa')
 export class EmpresasController {
   constructor(private readonly empresasService: EmpresasService) {}
 

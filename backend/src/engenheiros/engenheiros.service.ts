@@ -3,39 +3,50 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  type OnModuleInit,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, isObjectIdOrHexString } from 'mongoose';
+import { Model, Types, isObjectIdOrHexString } from 'mongoose';
+import { type ContaAtual, normalizarEmail } from '../auth/conta';
 
 import { Engenheiro } from './entities/engenheiro.entity';
 import { CreateEngenheiroDto } from './dto/create-engenheiro.dto';
 import { UpdateEngenheiroDto } from './dto/update-engenheiro.dto';
 
 @Injectable()
-export class EngenheirosService {
+export class EngenheirosService implements OnModuleInit {
   constructor(
     @InjectModel(Engenheiro.name)
     private readonly engenheiroModel: Model<Engenheiro>,
   ) {}
 
-  async create(dto: CreateEngenheiroDto) {
+  async onModuleInit(): Promise<void> {
+    await this.engenheiroModel.init();
+  }
+
+  async create(conta: ContaAtual, dto: CreateEngenheiroDto) {
+    this.validarEmail(conta, dto.email);
     try {
-      return await this.engenheiroModel.create(dto);
+      const perfil = new this.engenheiroModel(dto);
+      perfil.email = conta.email;
+      perfil.contaId = new Types.ObjectId(conta.id);
+      return await perfil.save();
     } catch (error) {
       this.verificarDuplicidade(error);
       throw error;
     }
   }
 
-  async findAll() {
-    return this.engenheiroModel.find().exec();
+  async findAll(contaId: string) {
+    return this.engenheiroModel.find({ contaId }).exec();
   }
 
-  async findOne(id: string) {
+  async findOne(contaId: string, id: string) {
     this.validarId(id);
 
     const engenheiro = await this.engenheiroModel
-      .findById(id)
+      .findOne({ _id: id, contaId })
       .exec();
 
     if (!engenheiro) {
@@ -45,13 +56,14 @@ export class EngenheirosService {
     return engenheiro;
   }
 
-  async update(id: string, dto: UpdateEngenheiroDto) {
+  async update(conta: ContaAtual, id: string, dto: UpdateEngenheiroDto) {
     this.validarId(id);
+    if (dto.email !== undefined) this.validarEmail(conta, dto.email);
 
     try {
       const engenheiro = await this.engenheiroModel
-        .findByIdAndUpdate(id, dto, {
-          new: true,
+        .findOneAndUpdate({ _id: id, contaId: conta.id }, dto, {
+          returnDocument: 'after',
           runValidators: true,
         })
         .exec();
@@ -67,11 +79,11 @@ export class EngenheirosService {
     }
   }
 
-  async remove(id: string) {
+  async remove(contaId: string, id: string) {
     this.validarId(id);
 
     const engenheiro = await this.engenheiroModel
-      .findByIdAndDelete(id)
+      .findOneAndDelete({ _id: id, contaId })
       .exec();
 
     if (!engenheiro) {
@@ -89,6 +101,12 @@ export class EngenheirosService {
     }
   }
 
+  private validarEmail(conta: ContaAtual, email: string) {
+    if (typeof email !== 'string' || normalizarEmail(email) !== conta.email) {
+      throw new ForbiddenException('O e-mail do perfil deve ser o da conta');
+    }
+  }
+
   private verificarDuplicidade(error: unknown) {
     if (
       typeof error === 'object' &&
@@ -96,7 +114,9 @@ export class EngenheirosService {
       'code' in error &&
       error.code === 11000
     ) {
-      throw new ConflictException('E-mail já cadastrado');
+      throw new ConflictException(
+        'Já existe um perfil para esta conta ou e-mail',
+      );
     }
   }
 }

@@ -1,10 +1,17 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
 
 export type EngenheiroDocument = HydratedDocument<Engenheiro>;
 
 @Schema({ timestamps: true, collection: 'engenheiros' })
 export class Engenheiro {
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    unique: true,
+    sparse: true,
+    immutable: true,
+  })
+  contaId?: Types.ObjectId;
 
   @Prop({ required: true, trim: true })
   nome!: string;
@@ -46,5 +53,4 @@ export class Engenheiro {
   disponibilidadeMudanca!: boolean;
 }
 
-export const EngenheiroSchema =
-  SchemaFactory.createForClass(Engenheiro);
+export const EngenheiroSchema = SchemaFactory.createForClass(Engenheiro);

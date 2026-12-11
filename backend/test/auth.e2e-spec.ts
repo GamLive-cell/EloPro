@@ -1,0 +1,239 @@
+import { createHash, randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { getConnectionToken } from '@nestjs/mongoose';
+import { Test } from '@nestjs/testing';
+import type { Connection } from 'mongoose';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { AppModule } from '../src/app.module';
+import type { Sessao } from '../src/auth/sessao.schema';
+
+const mongoLocal = 'mongodb://127.0.0.1:27017';
+const bancoDeTeste = `elopro_auth_test_${randomUUID().replaceAll('-', '')}`;
+const ambienteAnterior = {
+  MONGODB_URI: process.env.MONGODB_URI,
+  MONGODB_DB: process.env.MONGODB_DB,
+};
+const senha = 'senha-de-integracao-2026';
+const engenheiro = {
+  nome: 'Pessoa Engenheira',
+  email: 'engenheiro@example.com',
+  senha,
+  tipo: 'engenheiro',
+};
+const segundoEngenheiro = { ...engenheiro, email: 'segundo@example.com' };
+const empresa = {
+  nome: 'Representante de Empresa',
+  email: 'empresa@example.com',
+  senha,
+  tipo: 'empresa',
+};
+
+describe('Contas e login (e2e)', () => {
+  let app: INestApplication<App>;
+  let mongo: Connection;
+  let contaDoEngenheiro: { id: string };
+
+  beforeAll(async () => {
+    process.env.MONGODB_URI = mongoLocal;
+    process.env.MONGODB_DB = bancoDeTeste;
+    const modulo = await Test.createTestingModule({
+      imports: [AppModule],
+    }).compile();
+    app = modulo.createNestApplication();
+    mongo = app.get(getConnectionToken());
+    await app.init();
+    if (mongo.name !== bancoDeTeste || mongo.host !== '127.0.0.1') {
+      throw new Error(
+        'Os testes de autenticação exigem o banco local temporário.',
+      );
+    }
+
+    const response = await request(app.getHttpServer())
+      .post('/auth/cadastro')
+      .send({
+        ...engenheiro,
+        nome: ` ${engenheiro.nome} `,
+        email: ` ${engenheiro.email.toUpperCase()} `,
+      })
+      .expect(201);
+    expect(response.body).toEqual({
+      id: expect.any(String),
+      nome: engenheiro.nome,
+      email: engenheiro.email,
+      tipo: engenheiro.tipo,
+      emailVerificado: false,
+    });
+    contaDoEngenheiro = response.body;
+    await request(app.getHttpServer())
+      .post('/auth/cadastro')
+      .send(segundoEngenheiro)
+      .expect(201);
+    await request(app.getHttpServer())
+      .post('/auth/cadastro')
+      .send(empresa)
+      .expect(201);
+  });
+
+  it('guarda um hash de senha e rejeita e-mail duplicado ou tipo de conta inválido', async () => {
+    const registro = await mongo
+      .collection('contas')
+      .findOne({ email: engenheiro.email });
+    expect(registro?.senhaHash).toEqual(expect.any(String));
+    expect(registro?.senhaHash).not.toBe(senha);
+    expect(registro).not.toHaveProperty('senha');
+
+    await request(app.getHttpServer())
+      .post('/auth/cadastro')
+      .send({ ...empresa, email: engenheiro.email.toUpperCase() })
+      .expect(409);
+    await request(app.getHttpServer())
+      .post('/auth/cadastro')
+      .send({ ...engenheiro, email: 'novo@example.com', tipo: 'admin' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/auth/cadastro')
+      .send({ ...engenheiro, email: 'limite@example.com' })
+      .expect(429);
+  });
+
+  it('inicia uma sessão real, consulta a conta e encerra a sessão no logout', async () => {
+    const servidor = app.getHttpServer();
+    await request(servidor).get('/auth/me').expect(401);
+    const erro = {
+      message: 'E-mail ou senha inválidos',
+      error: 'Unauthorized',
+      statusCode: 401,
+    };
+    await request(servidor)
+      .post('/auth/login')
+      .send({ email: engenheiro.email, senha: 'incorreta' })
+      .expect(401, erro);
+    await request(servidor)
+      .post('/auth/login')
+      .send({ email: 'ausente@example.com', senha })
+      .expect(401, erro);
+    await request(servidor)
+      .post('/auth/login')
+      .send({ email: engenheiro.email, senha, tipo: 'empresa' })
+      .expect(400);
+
+    const resposta = await request(servidor)
+      .post('/auth/login')
+      .send({ email: engenheiro.email, senha })
+      .expect(200);
+    const cookieCompleto = (
+      resposta.headers['set-cookie'] as unknown as string[]
+    )[0];
+    expect(cookieCompleto).toMatch(/HttpOnly/i);
+    expect(cookieCompleto).toMatch(/SameSite=Lax/i);
+    const cookie = cookieCompleto.split(';', 1)[0];
+    const token = cookie.slice(cookie.indexOf('=') + 1);
+    const idSessao = createHash('sha256').update(token).digest('base64url');
+    const sessoes = mongo.collection<Sessao>('sessoes');
+    expect(await sessoes.countDocuments({ _id: idSessao })).toBe(1);
+    expect(await sessoes.countDocuments({ _id: token })).toBe(0);
+
+    await request(servidor)
+      .get('/auth/me')
+      .set('Cookie', cookie)
+      .expect(200, resposta.body);
+    await request(servidor)
+      .post('/auth/logout')
+      .set('Cookie', cookie)
+      .expect(204);
+    await request(servidor).get('/auth/me').set('Cookie', cookie).expect(401);
+    expect(await sessoes.countDocuments({ _id: idSessao })).toBe(0);
+  });
+
+  it('restringe o tipo de conta e o acesso aos perfis do próprio engenheiro', async () => {
+    const servidor = app.getHttpServer();
+    const titular = request.agent(servidor);
+    const outro = request.agent(servidor);
+    const recrutador = request.agent(servidor);
+    await titular
+      .post('/auth/login')
+      .send({ email: engenheiro.email, senha })
+      .expect(200);
+    await outro
+      .post('/auth/login')
+      .send({ email: segundoEngenheiro.email, senha })
+      .expect(200);
+    await recrutador
+      .post('/auth/login')
+      .send({ email: empresa.email, senha })
+      .expect(200);
+
+    await request(servidor).get('/engenheiros').expect(401);
+    await recrutador.get('/engenheiros').expect(403);
+    await titular.get('/empresas').expect(403);
+    await recrutador.get('/empresas').expect(200);
+
+    const dados = {
+      nome: engenheiro.nome,
+      email: engenheiro.email,
+      formacao: 'Engenharia elétrica',
+      nivelProfissional: 'JUNIOR',
+      cidade: 'Fortaleza',
+      estado: 'CE',
+    };
+    const legado = await mongo
+      .collection('engenheiros')
+      .insertOne({ ...dados, email: segundoEngenheiro.email });
+    await outro
+      .get(`/engenheiros/${legado.insertedId.toHexString()}`)
+      .expect(404);
+    await outro.get('/engenheiros').expect(200, []);
+    await titular
+      .post('/engenheiros')
+      .send({ ...dados, email: empresa.email })
+      .expect(403);
+
+    const novo = await titular.post('/engenheiros').send(dados).expect(201);
+    const perfil = `/engenheiros/${novo.body._id as string}`;
+    expect(novo.body.contaId).toBe(contaDoEngenheiro.id);
+    await titular.get(perfil).expect(200);
+    await outro.get(perfil).expect(404);
+    await outro.patch(perfil).send({ cidade: 'Outra cidade' }).expect(404);
+    await outro.delete(perfil).expect(404);
+    await titular.patch(perfil).send({ email: empresa.email }).expect(403);
+    await titular.patch(perfil).send({ cidade: 'Caucaia' }).expect(200);
+    await titular.delete(perfil).expect(200);
+  });
+
+  it('recusa início de sessão de outra origem e encerra sessões expiradas', async () => {
+    const servidor = app.getHttpServer();
+    await request(servidor)
+      .post('/auth/login')
+      .set('Origin', 'https://outro-site.example')
+      .send({ email: engenheiro.email, senha })
+      .expect(403);
+
+    const cliente = request.agent(servidor);
+    await cliente
+      .post('/auth/login')
+      .send({ email: engenheiro.email, senha })
+      .expect(200);
+    await mongo
+      .collection('sessoes')
+      .updateMany(
+        { userId: contaDoEngenheiro.id },
+        { $set: { expiresAt: new Date(0) } },
+      );
+    await cliente.get('/auth/me').expect(401);
+  });
+
+  afterAll(async () => {
+    try {
+      if (mongo?.name === bancoDeTeste && mongo.host === '127.0.0.1') {
+        await mongo.dropDatabase();
+      }
+    } finally {
+      await app?.close();
+      for (const [chave, valor] of Object.entries(ambienteAnterior)) {
+        if (valor === undefined) delete process.env[chave];
+        else process.env[chave] = valor;
+      }
+    }
+  });
+});

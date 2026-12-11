@@ -1,6 +1,6 @@
 # Back-end do EloPro
 
-API em NestJS com MongoDB e Mongoose. O cadastro de engenheiros já grava dados no MongoDB. O módulo de empresas tem as rotas iniciais e será integrado ao banco numa etapa própria.
+API em NestJS com MongoDB e Mongoose. O back-end tem cadastro de contas, login por sessão e persistência do perfil de engenheiro. O módulo de empresas tem as rotas iniciais e será integrado ao banco numa etapa própria.
 
 ## Rodar localmente
 
@@ -22,7 +22,7 @@ O `.env.local` tem prioridade sobre o `.env`. Variáveis definidas no ambiente d
 | `MONGODB_DB`  | `elopro`                    | Nome do banco usado pelo Mongoose           |
 | `PORT`        | `3000`                      | Porta HTTP da API                           |
 
-O banco e as coleções são preparados conforme os módulos passam a usá-los. O módulo atual registra `engenheiros` com um índice único de e-mail. A configuração local usa o próprio MongoDB instalado.
+O banco e as coleções são preparados conforme os módulos passam a usá-los. Esta etapa usa o MongoDB instalado e prepara `contas`, `sessoes` e a coleção existente `engenheiros`.
 
 ## Conferir a conexão
 
@@ -50,3 +50,7 @@ npm.cmd run test:e2e -- --runInBand
 ```
 
 Os testes unitários simulam o MongoDB e verificam o comportamento da rota de saúde. Os testes de integração iniciam a aplicação e consultam `GET /health` usando o MongoDB configurado para o ambiente local.
+
+## Contas e login
+
+O [guia de contas e login](docs/contas-e-login.md) descreve as rotas de cadastro, sessão e logout, as permissões e um exemplo completo para testar no PowerShell.
