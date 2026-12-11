@@ -6,12 +6,13 @@
     <header class="overview-top">
       <a class="top-brand" routerLink="/" aria-label="EloPro, página inicial"><elo-brand [inverse]="true" /></a>
       <span class="top-label">{{isCompany?'Área da empresa':'Área do engenheiro'}}</span>
-      <span class="top-demo">Dados de demonstração</span>
+      <button class="top-exit" type="button" [disabled]="signingOut()" (click)="logout()">{{signingOut()?'Saindo…':'Sair'}}</button>
     </header>
     <main class="overview-content" aria-labelledby="overview-title" eloTabSwipe (tabSwipe)="openTab($event)">
+      @if (logoutError()) { <p role="alert">{{logoutError()}}</p> }
       <header class="overview-title">
         @if (isCompany) {
-          <div><p class="overview-company">{{store.company().brand}}</p><h1 id="overview-title">Visão geral</h1></div>
+          <div><p class="overview-company">{{store.company().brand || store.accountFor('company')?.name}}</p><h1 id="overview-title">Visão geral</h1></div>
           <a class="overview-button" routerLink="/empresa/vagas/nova">Publicar vaga <span aria-hidden="true">↗</span></a>
         } @else {
           <div><h1 id="overview-title">{{greeting()}}</h1></div>
@@ -51,7 +52,12 @@
               } @empty {<p>Você está em dia com a triagem.</p>}
             </section>
             <section class="rail-panel rail-accent">
-              <h2>Perfil da empresa</h2><p>{{store.company().sector}} · {{store.company().city}}, {{store.company().state}}</p>
+              <h2>Perfil da empresa</h2>
+              @if (store.savedCompany(); as company) {
+                <p>{{company.sector}} · {{company.city}}, {{company.state}}</p>
+              } @else {
+                <p>Preencha os dados da empresa.</p>
+              }
               <a class="rail-link" routerLink="/empresa/perfil">Editar perfil <span aria-hidden="true">→</span></a>
             </section>
           </aside>

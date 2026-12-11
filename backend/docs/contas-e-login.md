@@ -24,9 +24,9 @@ O cadastro recebe uma senha de 8 a 128 caracteres. E-mails duplicados retornam `
 
 ## Permissões
 
-As rotas `/engenheiros` exigem conta de engenheiro e consultam apenas perfis vinculados ao identificador dessa conta. O e-mail do perfil deve corresponder ao e-mail da conta. Um perfil anterior ao vínculo permanece no banco e exige tratamento próprio na etapa de perfis. O cadastro de uma conta com e-mail igual ao de um perfil antigo deixa esse documento sem vínculo.
+As rotas `/engenheiros` exigem conta de engenheiro e consultam apenas perfis vinculados ao identificador dessa conta. O e-mail usado para entrar permanece na conta. O e-mail de contato é editado no [perfil](perfis.md). Os perfis antigos sem vínculo permanecem no banco.
 
-As rotas iniciais de `/empresas` exigem conta empresarial. A persistência dos perfis empresariais entra na etapa 3. Uma chamada protegida sem sessão válida recebe `401`. Uma conta do tipo errado recebe `403`. Um perfil fora da conta autenticada recebe `404`.
+As rotas de `/empresas` exigem conta empresarial e também limitam o acesso ao perfil da própria conta. Uma chamada protegida sem sessão válida recebe `401`. Uma conta do tipo errado recebe `403`. Um perfil fora da conta autenticada recebe `404`.
 
 ## Testar com o MongoDB local
 
@@ -51,4 +51,4 @@ Invoke-RestMethod "$apiEloPro/auth/me" -WebSession $sessaoEloPro
 Invoke-WebRequest "$apiEloPro/auth/logout" -Method Post -WebSession $sessaoEloPro | Select-Object StatusCode
 ```
 
-Para testar uma empresa, use `tipo = 'empresa'` e outro e-mail. A interface Angular mantém as contas demonstrativas nesta etapa. A opção de salvar um perfil pela API local depende de uma sessão do back-end. O fluxo acima permite testar a API até a integração do login com as telas.
+Para testar uma empresa, use `tipo = 'empresa'` e outro e-mail. No Angular, o cadastro cria a conta e inicia uma sessão. No login, a API devolve o tipo de conta e o Angular abre a área correspondente. O navegador continua a sessão depois de recarregar a página. Use **Sair** na Visão geral para encerrá-la.

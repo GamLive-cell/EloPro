@@ -1,52 +1,43 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { firstValueFrom, timeout } from 'rxjs';
-import { AccountRole, EmailAccount, EmailVerification, normalizeEmail } from './account-email';
+import { AccountRole, EmailVerification } from './account-email';
+import { AccountSession, describeApiError, type SessionAccount } from './account-session';
+import { ProfileApi } from './profile-api';
 import {
   Application, Candidate, Company, DEFAULT_COMPANY, DEFAULT_ENGINEER, DEMO_APPLICATIONS,
-  DEMO_CANDIDATES, DEMO_JOBS, Engineer, Job, LEVELS, Status, clean,
+  DEMO_CANDIDATES, DEMO_JOBS, Engineer, Job, Status,
 } from './recruitment';
 import { removeResume, saveResume } from './resume-files';
 
 interface Data {
-  engineer: Engineer;
-  profiles: Engineer[];
-  company: Company;
   jobs: Job[];
   applications: Application[];
 }
 
-interface ProfileEntry extends EmailAccount {
-  name: string;
+interface LoadedProfile {
+  accountId: string;
+  engineer?: Engineer;
+  company?: Company;
 }
 
-interface EngineerRecord {
-  _id?: string;
-  id?: string;
-}
+type Attachments = Pick<Engineer, 'photo' | 'resume'>;
 
 const DATA_KEY = 'elopro-industrial-demo-v1';
-const API_MODE_KEY = 'elopro-profile-api';
-const PROFILE_ENTRY_KEY = 'elopro-profile-entry';
-const LOGIN_EMAIL_KEY = 'elopro-login-email';
-const SIGNED_IN_KEY = 'elopro-conta-atual';
-const objectIdPattern = /^[0-9a-f]{24}$/i;
-const demoEmail=DEFAULT_ENGINEER.email;
-const levelValues=['INICIANTE','JUNIOR','PLENO','SENIOR'] as const;
-const demoProfile=(engineer:Engineer)=>!engineer.profileKey&&!engineer.id&&normalizeEmail(engineer.email)===demoEmail&&engineer.name===DEFAULT_ENGINEER.name;
+const attachmentsKey = (id: string) => 'elopro-attachments:' + id;
 
-function restoreEntry(): ProfileEntry|null {
-  try {return JSON.parse(sessionStorage.getItem(PROFILE_ENTRY_KEY)??'null');} catch {return null;}
+function readDemoStorage(): Partial<Data> {
+  try {return JSON.parse(localStorage.getItem(DATA_KEY)??'{}')??{};} catch {return {};}
 }
 
-function restoreAccount(): EmailAccount|null {
-  try {
-    const saved: Partial<EmailAccount>|null = JSON.parse(sessionStorage.getItem(SIGNED_IN_KEY)??'null') ?? restoreEntry();
-    if ((saved?.role === 'engineer' || saved?.role === 'company') && typeof saved.email === 'string' && saved.email.trim()) {
-      return { role: saved.role, email: normalizeEmail(saved.email) };
-    }
-  } catch { /* Start with a signed-out session if storage is unavailable. */ }
-  return null;
+function loadData(): Data {
+  const saved=readDemoStorage();
+  return {
+    jobs:Array.isArray(saved.jobs)?saved.jobs:DEMO_JOBS,
+    applications:Array.isArray(saved.applications)?saved.applications:DEMO_APPLICATIONS,
+  };
+}
+
+function loadAttachments(id:string):Attachments {
+  try {return JSON.parse(localStorage.getItem(attachmentsKey(id))??'{}')??{};} catch {return {};}
 }
 
 function submittedProfile(person:Engineer):NonNullable<Application['applicant']> {
@@ -54,186 +45,135 @@ function submittedProfile(person:Engineer):NonNullable<Application['applicant']>
   return applicant;
 }
 
-function loadData(account?: EmailAccount|null): Data {
-  const seed={engineer:DEFAULT_ENGINEER, profiles:[], company:DEFAULT_COMPANY, jobs:DEMO_JOBS, applications:DEMO_APPLICATIONS};
-  try {
-    const item=localStorage.getItem(DATA_KEY);
-    if(!item)return seed;
-    const saved=JSON.parse(item) as Partial<Data>;
-    const engineer=saved.engineer?{...seed.engineer,...saved.engineer,salary:saved.engineer.salary}:seed.engineer;
-    const profiles=Array.isArray(saved.profiles)?saved.profiles:demoProfile(engineer)?[]:[engineer];
-    return {
-      engineer:account?.role==='engineer'?profiles.find(person=>normalizeEmail(person.email)===account.email)??seed.engineer:engineer,
-      profiles,
-      company:{...seed.company,...saved.company},
-      jobs:Array.isArray(saved.jobs)?saved.jobs:seed.jobs,
-      applications:Array.isArray(saved.applications)?saved.applications:seed.applications,
-    };
-  } catch {return seed;}
-}
-
 @Injectable({providedIn:'root'})
 export class RecruitmentStore {
-  private readonly http=inject(HttpClient);
+  private readonly session=inject(AccountSession);
+  private readonly api=inject(ProfileApi);
   private readonly verification=inject(EmailVerification);
-  private readonly signedIn=signal(restoreAccount());
-  private readonly data=signal(loadData(this.signedIn()));
-  readonly apiMode=signal(this.getApiMode());
-  readonly engineer=computed(()=>this.data().engineer);
-  readonly company=computed(()=>this.data().company);
+  private readonly data=signal(loadData());
+  private readonly loaded=signal<LoadedProfile|null>(null);
+  private readonly profile=computed(()=>{
+    const loaded=this.loaded();
+    return loaded?.accountId===this.session.account()?.id?loaded:null;
+  });
+  readonly savedEngineer=computed(()=>this.profile()?.engineer);
+  readonly savedCompany=computed(()=>this.profile()?.company);
+  readonly engineer=computed(()=>this.savedEngineer()??DEFAULT_ENGINEER);
+  readonly company=computed(()=>this.savedCompany()??(this.accountFor('company')?{
+    legalName:'',brand:'',cnpj:'',email:'',city:'',state:'',sector:'',description:'',
+  }:DEFAULT_COMPANY));
   readonly jobs=computed(()=>this.data().jobs);
   readonly applications=computed(()=>this.data().applications);
   readonly draft=signal<Partial<Job>>({});
-  private readonly entry=signal(restoreEntry());
-  readonly signUp=this.entry.asReadonly();
   readonly needsEngineerProfile=computed(()=>{
-    const account=this.accountFor('engineer');
-    return this.entry()?.role==='engineer' || !!account && normalizeEmail(this.engineer().email)!==account.email;
+    const person=this.savedEngineer();
+    return !!this.accountFor('engineer')&&!(person?.personal&&person.schedule&&person.languages?.length&&person.skills.length);
   });
-  readonly applicantKey=computed(()=>this.engineer().profileKey??'self');
-  private loginEmail=this.getLoginEmail();
+  readonly applicantKey=computed(()=>this.accountFor('engineer')?.id??'self');
 
   constructor(){
     const sync=(event:StorageEvent)=>{
-      if(event.storageArea!==localStorage||event.key!==DATA_KEY||!event.newValue)return;
-      const {jobs,applications}=loadData();
-      this.data.update(current=>({...current,jobs,applications}));
+      if(event.storageArea!==localStorage||event.key!==DATA_KEY)return;
+      this.data.set(loadData());
     };
     window.addEventListener('storage',sync);
     inject(DestroyRef).onDestroy(()=>window.removeEventListener('storage',sync));
   }
 
-  private getLoginEmail(): string {
-    try {return sessionStorage.getItem(LOGIN_EMAIL_KEY)??'';} catch {return '';}
-  }
-  setSignUp(account:ProfileEntry|null) {
-    this.entry.set(account);
-    try {
-      if(account)sessionStorage.setItem(PROFILE_ENTRY_KEY,JSON.stringify(account));
-      else sessionStorage.removeItem(PROFILE_ENTRY_KEY);
-    } catch { /* The active page still works if storage is blocked. */ }
-  }
-  startLogin(email:string) {
-    this.setSignUp(null);
-    this.setAccount(null);
-    this.loginEmail=normalizeEmail(email);
-    try {sessionStorage.setItem(LOGIN_EMAIL_KEY,this.loginEmail);} catch { /* Keep the address in memory. */ }
-  }
-  enterEngineer(email=this.loginEmail,name=''): boolean {
-    if(!email)return false;
-    const account:EmailAccount={role:'engineer',email:normalizeEmail(email)};
-    const previous=this.data().profiles.find(person=>normalizeEmail(person.email)===account.email);
-    this.commit({...this.data(),engineer:previous??DEFAULT_ENGINEER});
-    this.setAccount(account);
-    this.setSignUp(previous?null:{...account,name});
-    return true;
-  }
-
-  enterCompany(email=this.loginEmail,name?:string): boolean {
-    if(!email)return false;
-    const account:EmailAccount={role:'company',email:normalizeEmail(email)};
-    this.setAccount(account);
-    this.setSignUp(name===undefined?null:{...account,name});
-    return true;
-  }
-
-  accountFor(role:AccountRole): EmailAccount|null {
-    const account=this.signedIn();
+  accountFor(role:AccountRole): SessionAccount|null {
+    const account=this.session.account();
     return account?.role===role?account:null;
   }
 
-  private setAccount(account:EmailAccount|null) {
-    this.signedIn.set(account);
-    try {
-      if(account)sessionStorage.setItem(SIGNED_IN_KEY,JSON.stringify(account));
-      else sessionStorage.removeItem(SIGNED_IN_KEY);
-    } catch { /* The current session still works. */ }
+  async loadProfile(account:SessionAccount):Promise<void> {
+    if(this.loaded()?.accountId===account.id)return;
+    if(account.role==='engineer'){
+      const person=await this.api.readEngineer();
+      if(this.accountFor('engineer')?.id===account.id){
+        this.loaded.set({
+          accountId:account.id,
+          engineer:person?{...person,...loadAttachments(account.id),profileKey:account.id}:undefined,
+        });
+      }
+    }else{
+      const company=await this.api.readCompany();
+      if(this.accountFor('company')?.id===account.id){
+        this.loaded.set({accountId:account.id,company:company??undefined});
+      }
+    }
   }
 
-  private getApiMode(): boolean {
-    try {return sessionStorage.getItem(API_MODE_KEY)==='1';} catch {return false;}
+  clearProfile() {
+    this.loaded.set(null);
+    this.draft.set({});
   }
-  setApiMode(enabled:boolean) {
-    this.apiMode.set(enabled);
-    try {sessionStorage.setItem(API_MODE_KEY,enabled?'1':'0');} catch { /* Storage can be blocked. */ }
-  }
+
   private commit(next:Data) {
     this.data.set(next);
-    try {localStorage.setItem(DATA_KEY,JSON.stringify(next));} catch { /* Current session still works. */ }
+    try {localStorage.setItem(DATA_KEY,JSON.stringify({...readDemoStorage(),...next}));}
+    catch { /* The current session can still use the demonstration. */ }
   }
+
   candidate(key:string, jobId:string): Candidate|undefined {
     const submitted=this.applications().find(row=>row.candidateKey===key&&row.jobId===jobId)?.applicant;
     if(submitted)return {...submitted,key};
-    if(key==='self')return {...submittedProfile(this.data().profiles.find(profile=>!profile.profileKey)??DEFAULT_ENGINEER),key};
+    if(key==='self')return {...submittedProfile(DEFAULT_ENGINEER),key};
     return DEMO_CANDIDATES.find(c=>c.key===key);
   }
+
   job(id:string): Job|undefined {return this.jobs().find(j=>j.id===id);}
-  isDemoProfile(): boolean {
-    return demoProfile(this.engineer());
-  }
+
+  isDemoProfile(): boolean {return !this.savedEngineer();}
 
   async saveEngineer(person:Engineer, file?:File) {
     const account=this.accountFor('engineer');
-    const previous=this.engineer();
-    const creating=this.needsEngineerProfile()||this.isDemoProfile()&&normalizeEmail(person.email)!==demoEmail;
-    const existing=this.data().profiles.find(profile=>normalizeEmail(profile.email)===normalizeEmail(person.email));
-    if(existing&&(creating||normalizeEmail(existing.email)!==normalizeEmail(previous.email)))throw new Error('Já existe um perfil com esse e-mail neste navegador. Entre com esse e-mail para editar o perfil.');
-    const local={...person,id:creating?undefined:previous.id,profileKey:creating?crypto.randomUUID():previous.profileKey};
+    if(!account)throw new Error('Entre novamente para salvar o perfil.');
+    const oldAttachments=loadAttachments(account.id);
+    const attachments:Attachments={photo:person.photo,resume:person.resume};
     if(file){
-      try {local.resume=await saveResume(file);}
+      try {attachments.resume=await saveResume(file);}
       catch {throw new Error('Não foi possível guardar o currículo. Libere espaço no navegador ou remova o anexo para salvar o perfil.');}
     }
+
+    let saved:Engineer;
     try {
-      if(this.apiMode())local.id=await this.persistEngineerApi(local);
-      const profiles=this.data().profiles.filter(profile=>normalizeEmail(profile.email)!==normalizeEmail(creating?local.email:previous.email));
-      this.commit({...this.data(),engineer:local,profiles:[...profiles,local]});
-      if(account&&this.signedIn()===account&&account.email!==normalizeEmail(local.email)) {
-        this.setAccount({...account,email:normalizeEmail(local.email)});
-      }
+      saved=await this.api.saveEngineer(person);
     } catch(error) {
-      if(file&&local.resume)void removeResume(local.resume.id).catch(()=>{});
-      throw error;
+      if(file&&attachments.resume)void removeResume(attachments.resume.id).catch(()=>{});
+      throw new Error(describeApiError(error,'Revise os campos do perfil e tente novamente.'));
     }
-    const oldResume=previous.resume;
-    if(!creating&&oldResume&&oldResume.id!==local.resume?.id&&
-        !this.data().profiles.some(profile=>profile.resume?.id===oldResume.id)&&
+    try {
+      const key=attachmentsKey(account.id);
+      if(attachments.photo||attachments.resume)localStorage.setItem(key,JSON.stringify(attachments));
+      else if(oldAttachments.photo||oldAttachments.resume)localStorage.removeItem(key);
+    } catch {
+      if(file&&attachments.resume)void removeResume(attachments.resume.id).catch(()=>{});
+      if(this.accountFor('engineer')?.id===account.id){
+        this.loaded.set({accountId:account.id,engineer:{...saved,...oldAttachments,profileKey:account.id}});
+      }
+      throw new Error('Os dados do perfil foram salvos. Libere espaço no navegador para guardar a foto ou o currículo.');
+    }
+    if(this.accountFor('engineer')?.id===account.id){
+      this.loaded.set({accountId:account.id,engineer:{...saved,...attachments,profileKey:account.id}});
+    }
+    const oldResume=oldAttachments.resume;
+    if(oldResume&&oldResume.id!==attachments.resume?.id&&
         !this.applications().some(row=>row.applicant?.resume?.id===oldResume.id)) {
       void removeResume(oldResume.id).catch(()=>{});
     }
   }
 
-  private async persistEngineerApi(person:Engineer): Promise<string> {
-    if(clean(person.email)===demoEmail)throw new Error('Use seus próprios dados ao salvar na API. O perfil de demonstração fica no navegador.');
-    const body={
-      nome:person.name,email:person.email,formacao:person.education,
-      ...(person.crea?{crea:person.crea}:{}),nivelProfissional:levelValues[LEVELS.indexOf(person.level)],
-      experienciaIndustrialMeses:person.months,certificacoes:person.certifications,habilidades:person.skills,
-      ...(person.salary!==undefined?{pretensaoSalarial:person.salary}:{}),
-      cidade:person.city,estado:person.state,disponibilidadeMudanca:person.canMove,
-    };
+  async saveCompany(company:Company){
+    const account=this.accountFor('company');
+    if(!account)throw new Error('Entre novamente para salvar o perfil.');
     try {
-      const response=await firstValueFrom((person.id&&objectIdPattern.test(person.id)
-        ?this.http.patch<EngineerRecord>('/api/engenheiros/'+person.id,body)
-        :this.http.post<EngineerRecord>('/api/engenheiros',body)).pipe(timeout(8000)));
-      const persistedId=response._id??response.id;
-      if(!persistedId||!objectIdPattern.test(persistedId))throw new Error('A API não devolveu um identificador de engenheiro.');
-      return persistedId;
-    } catch(error:unknown) {
-      if(error instanceof HttpErrorResponse){
-        if(error.status===409)throw new Error('Já existe um perfil com este e-mail na API.');
-        const detail=error.error?.message;
-        if(error.status===400&&typeof detail==='string')throw new Error(detail);
-        if(error.status===422||error.status===400)throw new Error('A API não aceitou os dados. Revise os campos do perfil.');
-      }
-      if(error instanceof Error&&error.message.includes('identificador'))throw error;
-      throw new Error('Não foi possível salvar na API local. Confira o NestJS na porta 3000 ou volte ao modo de demonstração.');
+      const saved=await this.api.saveCompany(company);
+      if(this.accountFor('company')?.id===account.id)this.loaded.set({accountId:account.id,company:saved});
+    } catch(error) {
+      throw new Error(describeApiError(error,'Revise os dados da empresa e tente novamente.'));
     }
   }
-  saveCompany(company:Company){
-    this.commit({...this.data(),company});
-    const account=this.accountFor('company');
-    if(account&&account.email!==normalizeEmail(company.email)) this.setAccount({...account,email:normalizeEmail(company.email)});
-  }
+
   saveJob(job:Job){
     const existing=this.job(job.id);
     const jobs=existing?this.jobs().map(row=>row.id===job.id?job:row):[job,...this.jobs()];
@@ -246,8 +186,9 @@ export class RecruitmentStore {
   }
   apply(jobId:string): 'sent'|'already'|'closed'|'profile-required'|'email-required' {
     if(!this.job(jobId)?.open)return 'closed';
-    if(this.needsEngineerProfile())return 'profile-required';
-    if(!this.verification.isVerified(this.accountFor('engineer')))return 'email-required';
+    const account=this.accountFor('engineer');
+    if(!account||this.needsEngineerProfile())return 'profile-required';
+    if(!this.verification.isVerified(account))return 'email-required';
     const candidateKey=this.applicantKey();
     if(this.applications().some(a=>a.candidateKey===candidateKey&&a.jobId===jobId))return 'already';
     const date=new Date().toISOString().slice(0,10);

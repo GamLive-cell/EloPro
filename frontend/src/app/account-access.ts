@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import type { AccountRole } from './account-email';
+import { AccountSession } from './account-session';
 import { RecruitmentStore } from './store';
 
 export const accountHome = (role: AccountRole) => role === 'engineer' ? '/engenheiro' : '/empresa';
@@ -20,26 +21,37 @@ export function accountReturn(role: AccountRole, requested: string | null): stri
   return accountHome(role);
 }
 
-export function signedInAccount(role: AccountRole): CanActivateFn {
-  return (_route, state) => {
+export function signedInAccount(role: AccountRole, completeProfile = false): CanActivateFn {
+  return async (route, state) => {
     const router = inject(Router);
-    const account = inject(RecruitmentStore).accountFor(role);
-    return !!account || router.createUrlTree(['/entrar'], { queryParams: { continuar: state.url } });
+    const session = inject(AccountSession);
+    const store = inject(RecruitmentStore);
+    const continuar = accountPathname(state.url) === verificationPath
+      ? accountReturn(role, route.queryParamMap.get('continuar'))
+      : state.url;
+    try {
+      const account = await session.restore();
+      if (!account) return router.createUrlTree(['/entrar'], {queryParams: {continuar}});
+      if (account.role !== role) return router.parseUrl(accountHome(account.role));
+      await store.loadProfile(account);
+      if (completeProfile && store.needsEngineerProfile()) {
+        return router.createUrlTree(['/engenheiro/perfil'], {
+          queryParams: {vaga: route.paramMap.get('job'), feedback: 'complete-perfil'},
+        });
+      }
+      return true;
+    } catch {
+      return router.createUrlTree(['/entrar'], {queryParams: {continuar, feedback: 'servidor'}});
+    }
   };
 }
 
-export const verificationAccount: CanActivateFn = route => {
-  const router = inject(Router);
-  const account = inject(RecruitmentStore).accountFor('engineer');
-  return !!account || router.createUrlTree(['/entrar'], {
-    queryParams: { continuar: accountReturn('engineer', route.queryParamMap.get('continuar')) },
-  });
-};
-
-export const applicationProfile: CanActivateFn = route => {
+export const browseOpportunities: CanActivateFn = async () => {
+  const session = inject(AccountSession);
   const store = inject(RecruitmentStore);
-  if (!store.needsEngineerProfile()) return true;
-  return inject(Router).createUrlTree(['/engenheiro/perfil'], {
-    queryParams: { vaga: route.paramMap.get('job'), feedback: 'complete-perfil' },
-  });
+  try {
+    const account = await session.restore();
+    if (account?.role === 'engineer') await store.loadProfile(account);
+  } catch { /* Public vacancies are available during an API outage. */ }
+  return true;
 };

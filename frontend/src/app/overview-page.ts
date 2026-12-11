@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { dateLabel, initials, match, salaryRange, STATUSES } from './recruitment';
 import { SiteBrand } from './site-brand';
@@ -6,6 +6,7 @@ import { DesktopNavigation } from './desktop-navigation';
 import { Conversations } from './conversations';
 import { MobileTabSwipe } from './mobile-tab-swipe';
 import { MobileNavigation } from './mobile-navigation';
+import { AccountSession, describeApiError } from './account-session';
 import { RecruitmentStore } from './store';
 
 @Component({
@@ -16,6 +17,9 @@ import { RecruitmentStore } from './store';
 })
 export class OverviewPage {
   private readonly router = inject(Router);
+  private readonly session = inject(AccountSession);
+  protected readonly signingOut = signal(false);
+  protected readonly logoutError = signal('');
   protected readonly store = inject(RecruitmentStore);
   private readonly conversations=inject(Conversations);
   protected readonly isCompany = inject(ActivatedRoute).snapshot.data['role'] === 'company';
@@ -23,7 +27,7 @@ export class OverviewPage {
   protected readonly initials = initials;
   protected readonly salaryRange = salaryRange;
   protected readonly profilePending = this.store.needsEngineerProfile;
-  protected readonly name = computed(() => this.profilePending() ? this.store.signUp()?.name : this.store.engineer().name);
+  protected readonly name = computed(() => this.profilePending() ? this.store.accountFor('engineer')?.name : this.store.engineer().name);
   protected readonly greeting = computed(() => this.name()?.trim() ? 'Olá, '+this.name()?.trim().split(/\s+/)[0]+'.' : 'Olá!');
   protected readonly applications = computed(() => {
     return this.store.applications().filter(application => this.conversations.belongsToEngineer(application))
@@ -66,6 +70,21 @@ export class OverviewPage {
       '/engenheiro','/engenheiro/oportunidades','/engenheiro/candidaturas','/engenheiro/perfil',
     ];
   });
+
+  protected async logout() {
+    if(this.signingOut())return;
+    this.signingOut.set(true);
+    this.logoutError.set('');
+    try {
+      await this.session.logout();
+      this.store.clearProfile();
+      await this.router.navigate(['/entrar'], {replaceUrl:true});
+    } catch(error) {
+      this.logoutError.set(describeApiError(error,'Não foi possível sair da conta. Tente novamente.'));
+    } finally {
+      this.signingOut.set(false);
+    }
+  }
 
   protected openTab(index:number){
     const next=this.navigation()[index];

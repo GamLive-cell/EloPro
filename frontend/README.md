@@ -4,34 +4,36 @@ Interface de recrutamento de engenheiros eletricistas para o setor industrial. A
 
 ## Executar
 
-Use Node.js 24.15 ou mais recente na linha 24, ou uma das versões indicadas no manifesto do projeto.
+Use Node.js 24.15 ou mais recente na linha 24, ou uma das versões indicadas no manifesto do projeto. Inicie o [MongoDB e a API](../backend/README.md#rodar-localmente) primeiro. Execute os comandos a seguir em outro terminal aberto na raiz do repositório.
 
 ```powershell
 cd frontend
-npm ci
-npm start
+npm.cmd ci
+npm.cmd start
 ```
 
-Abra [http://127.0.0.1:4200](http://127.0.0.1:4200). Use `npm run build` para compilar a aplicação.
+Abra [http://127.0.0.1:4200](http://127.0.0.1:4200). O proxy de desenvolvimento encaminha `/api` ao NestJS na porta 3000. Para conferir a conexão pelo Angular, consulte [a rota de saúde pelo proxy](http://127.0.0.1:4200/api/health). A resposta esperada é `{"status":"ok","database":"up"}`.
 
 ## Experimentar os fluxos
 
-- **Engenheiro**. Selecione **Encontrar oportunidades**, preencha o cadastro, salve o perfil, filtre vagas e confirme uma candidatura.
-- **Empresa**. Selecione **Encontrar profissionais**, salve o perfil empresarial e publique uma vaga. A triagem de manutenção e utilidades contém os perfis de exemplo. A vaga recém-publicada recebe candidaturas feitas pelo fluxo do engenheiro no mesmo navegador.
-- Para explorar os painéis pelo login, informe um e-mail de teste e uma senha de demonstração, depois escolha a área.
+- **Engenheiro**. Crie uma conta, preencha o perfil obrigatório e salve. Ao entrar novamente com seu e-mail e senha, use **Meu perfil** para editar os dados.
+- **Empresa**. Crie uma conta empresarial, salve o perfil da empresa e volte pela Visão geral para consultar ou alterar seus dados.
+- **Sessão**. A área aberta após o login depende do tipo da conta. O cookie mantém a sessão ao recarregar a página. Use **Sair** na Visão geral para encerrá-la.
 
-Autenticação, empresas, vagas, candidaturas e EloPro Match funcionam como demonstrações locais. A recuperação de senha simula o fluxo da interface. A senha digitada fica apenas em memória na tela de autenticação. Os dados restantes ficam no armazenamento do navegador. Os percentuais iniciais são ilustrativos e os requisitos obrigatórios são exibidos separadamente.
+Consulte os guias de [contas e login](../backend/docs/contas-e-login.md) e [perfis](../backend/docs/perfis.md).
 
-## Cadastro de engenheiros no NestJS
+Vagas, candidaturas, EloPro Match, mensagens, verificação de e-mail e recuperação de senha estão em demonstração. A foto e o arquivo do currículo são armazenados no navegador. A análise opcional do currículo prepara sugestões para o formulário. O Angular grava os campos na API ao salvar o perfil.
 
-No perfil do engenheiro, clique em **Dados de demonstração** e marque **Salvar o perfil pela API local**. O Angular encaminha `/api/engenheiros` para o NestJS em `http://localhost:3000/engenheiros` pelo proxy de desenvolvimento. Use seus próprios dados de teste ao ativar a integração. O primeiro salvamento usa `POST` e guarda o identificador devolvido. As edições do perfil salvo usam `PATCH`.
+## Compilar e hospedar
 
-O proxy é uma configuração de desenvolvimento. Ao hospedar o front-end, configure a infraestrutura para encaminhar `/api/**` à API. O contrato de empresas presente no back-end ainda está em desenvolvimento. Os formulários empresariais usam persistência local.
+Execute `npm.cmd run build`. Publique o conteúdo de `dist/elopro/browser`, configure as rotas do Angular para servir `index.html` e encaminhe `/api/**` para o NestJS no mesmo domínio HTTPS, removendo o prefixo `/api` ao encaminhar. A hospedagem estática serve a interface. Cadastro, login e perfis dependem do acesso à API.
 
 ## Estrutura
 
+- `src/app/account-session.ts` conecta cadastro, login e sessão à API.
+- `src/app/profile-api.ts` converte os formulários para os contratos de perfis.
+- `src/app/store.ts` carrega o perfil da conta e mantém o estado das demonstrações.
 - `src/app/recruitment.ts` concentra tipos, registros demonstrativos e comparação de requisitos.
-- `src/app/store.ts` mantém o estado local e integra o cadastro de engenheiros.
-- `src/app/routes.ts` define as rotas dos dois perfis.
+- `src/app/routes.ts` define as rotas dos dois tipos de conta.
 - `src/app/results.*` implementa tabelas com dados, ações e paginação.
 - `public/design/` reúne a composição visual das pranchas. O Angular apresenta as telas com texto, controles e tabelas HTML. Os SVGs em `public/assets/` são elementos da identidade.

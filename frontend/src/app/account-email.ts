@@ -3,6 +3,7 @@ import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 export type AccountRole = 'engineer' | 'company';
 
 export interface EmailAccount {
+  id?: string;
   role: AccountRole;
   email: string;
 }
@@ -41,7 +42,7 @@ export class EmailVerification {
   }
 
   private key(account: EmailAccount): string {
-    return `${storagePrefix}${account.role}:${normalizeEmail(account.email)}`;
+    return `${storagePrefix}${account.role}:${account.id ?? normalizeEmail(account.email)}`;
   }
 
   private set(key: string, verified: boolean): void {

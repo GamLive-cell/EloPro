@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, of, startWith, switchMap } from 'rxjs';
 import { Results, ApplicationRow, CandidateRow, JobRow, TableAction } from './results';
 import {
-  Candidate, CERTS, Company, DEFAULT_COMPANY, DEFAULT_DESCRIPTION, DEFAULT_DUTIES, ENGINEERING_DEGREES, Engineer, Job,
+  Candidate, CERTS, Company, DEFAULT_DESCRIPTION, DEFAULT_DUTIES, ENGINEERING_DEGREES, Engineer, Job,
   JOB_MODES, LEVELS, Level, Mode, SKILLS, STATES, STATUSES, Status, clean, dateLabel, initials, match, money, salaryRange,
 } from './recruitment';
 import { Field, Ink, Item, Scene, SceneAction, Tags } from './scene.model';
@@ -28,6 +28,7 @@ import {
   profileChoices, restoreSocialProfiles, socialFields, SocialNetwork, socialNetwork, socialProfileLabels, todayForInput, validBirthDate, validCpf,
 } from './profile-details';
 import { downloadResume, ResumeAttachment, resumeSize } from './resume-files';
+import { AccountSession, describeApiError } from './account-session';
 import { accountReturn, verificationPath } from './account-access';
 import { OpeningAnimation } from './brand-opening';
 import { EmailVerificationBanner } from './email-verification-banner';
@@ -70,6 +71,7 @@ export class ScenePage {
   private readonly route=inject(ActivatedRoute);
   private readonly router=inject(Router);
   private readonly http=inject(HttpClient);
+  private readonly session=inject(AccountSession);
   protected readonly store=inject(RecruitmentStore);
   private readonly opening=inject(OpeningAnimation);
   private readonly conversations=inject(Conversations);
@@ -88,7 +90,6 @@ export class ScenePage {
   });
   protected readonly notice=computed(()=>this.query().get('feedback')??'');
   protected readonly isModal=computed(()=>immutableModalKeys.has(this.page()));
-  protected readonly integration=signal(false);
   protected readonly viewport=signal(window.innerWidth);
   protected readonly compact=computed(()=>this.viewport()<1024);
   protected readonly mobileSignup=computed(()=>this.compact()&&this.page().startsWith('signup'));
@@ -268,7 +269,7 @@ export class ScenePage {
       if(!s)return;
       untracked(()=>{
         this.restoreForm(s,key);
-        this.error.set('');this.errs.set({});this.passwordShown.set(false);this.creaHelp.set(false);this.integration.set(false);
+        this.error.set('');this.errs.set({});this.passwordShown.set(false);this.creaHelp.set(false);
         this.activeFilters.set({});this.compactFilters.set(false);this.currentPage.set(1);this.tagsOpen.set(null);
         document.title=this.title()+' | EloPro';
         if(this.isModal())requestAnimationFrame(()=>this.focusDialog());
@@ -281,8 +282,7 @@ export class ScenePage {
 
   @HostListener('document:keydown',['$event'])
   keyboard(event:KeyboardEvent){
-    if(this.integration()&&event.key==='Escape'){this.integration.set(false);return;}
-    if(!this.isModal()&&!this.integration())return;
+    if(!this.isModal())return;
     if(event.key==='Escape'){
       event.preventDefault();
       if(this.page()==='e-match'){this.closeMatch();return;}
@@ -302,11 +302,6 @@ export class ScenePage {
   private focusDialog(){
     document.querySelector<HTMLElement>('.active-dialog [autofocus], .active-dialog button, .active-dialog select')?.focus();
   }
-  protected openIntegration(){
-    this.integration.set(true);
-    requestAnimationFrame(()=>this.focusDialog());
-  }
-  protected closeIntegration(){this.integration.set(false);}
   protected closeMatch(){this.navigate('e-detail');}
 
   private restoreForm(scene:Scene,key:string){
@@ -316,16 +311,16 @@ export class ScenePage {
       if(item.kind==='tags')next[item.label]=[...item.value];
       if(item.kind==='check')next[item.label]=true;
     }
-    const account=this.store.signUp();
     if(key==='e-profile'){
       const p=this.store.engineer();
-      const newAccount=this.store.needsEngineerProfile();
+      const account=this.store.accountFor('engineer');
+      const newAccount=!this.store.savedEngineer();
       this.profilePhoto.set(newAccount?undefined:p.photo);
       this.resumeDraft.set(newAccount?undefined:p.resume);
       this.resumeForAnalysis.set(undefined);
       this.languageDraft.set(newAccount?[]:(p.languages??[]).map(item=>typeof item==='string'?{name:item,level:''}:item));
       Object.assign(next,{
-        'Nome completo':newAccount?account?.name??'':p.name,'E-mail':newAccount?this.store.accountFor('engineer')?.email??'':p.email,
+        'Nome completo':newAccount?account?.name??'':p.name,'E-mail':newAccount?account?.email??'':p.email,
         'Formação acadêmica':newAccount?'':p.education,'Registro CREA':newAccount?'':p.crea,'Nível profissional':newAccount?'':p.level,
         'Experiência industrial em meses':newAccount?'':String(p.months),'Certificações':newAccount?[]:[...p.certifications],
         'Habilidades técnicas':newAccount?[]:[...p.skills],
@@ -343,7 +338,7 @@ export class ScenePage {
     if(key==='c-profile'){
       const p=this.store.company();
       Object.assign(next,{'Razão social':p.legalName,'Nome fantasia':p.brand,CNPJ:p.cnpj,
-        'E-mail corporativo':this.store.accountFor('company')?.email??p.email,Cidade:p.city,
+        'E-mail corporativo':p.email||this.store.accountFor('company')?.email||'',Cidade:p.city,
         Estado:p.state==='SC'?'Santa Catarina (SC)':p.state,'Segmento industrial':p.sector,'Descrição da empresa':p.description});
     }
     if(key.startsWith('c-publish')||key.startsWith('c-edit')){
@@ -554,14 +549,14 @@ export class ScenePage {
     };
     try {
       await this.store.saveEngineer(person,file);
-      this.store.setSignUp(null);
       const jobId=this.query().get('vaga');
       if(jobId&&this.store.job(jobId)?.open)this.navigate('e-detail',{feedback:'perfil-salvo'},jobId);
       else this.navigate('e-opps',{feedback:'perfil-salvo'});
     }catch(e){this.error.set(e instanceof Error?e.message:'Não foi possível salvar.');}
     finally{this.busy.set(false);}
   }
-  private persistCompany(){
+  private async persistCompany(){
+    if(this.busy())return;
     const v=(l:string)=>this.fieldValue(l).trim();
     const validation=this.verifyEmail('E-mail corporativo');
     if(digits(v('CNPJ')).length!==14)validation['CNPJ']='Informe os 14 dígitos do CNPJ.';
@@ -571,7 +566,15 @@ export class ScenePage {
       legalName:v('Razão social'),brand:v('Nome fantasia'),cnpj:v('CNPJ'),email:v('E-mail corporativo'),
       city:v('Cidade'),state:apiFormat(v('Estado')),sector:v('Segmento industrial'),description:v('Descrição da empresa'),
     };
-    this.store.saveCompany(company); this.store.setSignUp(null); this.navigate('c-profile',{feedback:'salvo'});
+    this.busy.set(true);
+    try {
+      await this.store.saveCompany(company);
+      this.navigate('c-profile',{feedback:'salvo'});
+    } catch(error) {
+      this.error.set(error instanceof Error?error.message:'Não foi possível salvar o perfil.');
+    } finally {
+      this.busy.set(false);
+    }
   }
   private saveDraft(edit:boolean) {
     const v=(l:string)=>this.fieldValue(l).trim();
@@ -599,7 +602,7 @@ export class ScenePage {
     const role=d.title.toLocaleLowerCase().includes('automação')?'Automação industrial':'Engenharia industrial';
     const job: Job={
       id:existing?.id??crypto.randomUUID(),title:d.title,description:d.description,duties:d.duties,city:d.city,state:d.state,mode:d.mode,
-      context:existing?.context??role,company:company.brand,companyDescription:company.description,
+      context:existing?.context??role,company:company.brand||this.store.accountFor('company')?.name||'Empresa',companyDescription:company.description,
       education:v('Formação exigida'),level:v('Nível profissional') as Level,min:months,
       salaryMin:d.salaryMin,salaryMax:d.salaryMax,certifications:this.tagValue('Certificações obrigatórias'),
       skills:this.tagValue('Habilidades técnicas desejáveis'),considerMove:v('Disponibilidade de mudança')!=='Sem preferência',
@@ -609,49 +612,65 @@ export class ScenePage {
     this.navigate(edit?'c-view':'c-jobs',{feedback:edit?'editada':'publicada'},job.id);
   }
 
-  protected submitLogin(event:Event){
+  protected async submitLogin(event:Event){
     event.preventDefault();
-    if(!this.require(['Senha'],this.verifyEmail('E-mail')))return;
-    this.store.startLogin(this.fieldValue('E-mail'));
-    const continuar=this.query().get('continuar');
-    this.navigate('login-role',continuar?{continuar}:{});
+    if(this.busy()||!this.require(['Senha'],this.verifyEmail('E-mail')))return;
+    this.busy.set(true);
+    try {
+      const account=await this.session.login(this.fieldValue('E-mail'),this.fieldValue('Senha'));
+      this.store.clearProfile();
+      this.opening.play();
+      await this.router.navigateByUrl(accountReturn(account.role,this.query().get('continuar')));
+    } catch(error) {
+      this.error.set(describeApiError(error,'Não foi possível entrar. Confira seus dados e tente novamente.'));
+    } finally {
+      this.busy.set(false);
+    }
   }
 
-  protected submitSignup(event?:Event){
+  protected async submitSignup(event?:Event){
     event?.preventDefault();
+    if(this.busy())return;
     const company=this.page()==='signup-c';
-    const email=company?'E-mail corporativo':'E-mail', name=company?'Nome de quem representa a empresa':'Nome completo';
-    const validation=this.verifyEmail(email);
-    if(this.fieldValue('Senha').length<8)validation['Senha']='Use pelo menos 8 caracteres.';
-    if(!this.require([name],validation))return;
-    const entry={name:this.fieldValue(name).trim(),email:this.fieldValue(email).trim().toLowerCase()};
-    if(company)this.store.enterCompany(entry.email,entry.name);
-    else this.store.enterEngineer(entry.email,entry.name);
+    const emailLabel=company?'E-mail corporativo':'E-mail';
+    const nameLabel=company?'Nome de quem representa a empresa':'Nome completo';
+    const validation=this.verifyEmail(emailLabel),password=this.fieldValue('Senha');
+    if(password.length<8||password.length>128)validation['Senha']='Use entre 8 e 128 caracteres.';
+    if(this.fieldValue(nameLabel).trim().length>120)validation[nameLabel]='Use até 120 caracteres.';
+    if(!this.require([nameLabel],validation))return;
+    const name=this.fieldValue(nameLabel).trim(),email=this.fieldValue(emailLabel).trim();
     const jobId=this.query().get('vaga');
-    this.navigate(company?'c-profile':'e-profile',!company&&jobId&&this.store.job(jobId)?.open?{vaga:jobId}:{});
+    const profile=company?'/empresa/perfil':'/engenheiro/perfil';
+    this.busy.set(true);
+    try {
+      await this.session.register(name,email,password,company?'company':'engineer');
+      try {
+        await this.session.login(email,password);
+      } catch {
+        await this.router.navigate(['/entrar'],{queryParams:{continuar:profile,feedback:'conta-criada'}});
+        return;
+      }
+      this.store.clearProfile();
+      this.opening.play();
+      await this.router.navigate([profile],{queryParams:!company&&jobId&&this.store.job(jobId)?.open?{vaga:jobId}:{}});
+    } catch(error) {
+      this.error.set(describeApiError(error,'Não foi possível criar a conta. Revise os dados e tente novamente.'));
+    } finally {
+      this.busy.set(false);
+    }
   }
-
   protected async act(action:SceneAction){
     if(action.disabled||this.busy())return;
     const label=action.label,key=this.page();
-    if(key==='login-role'&&(action.target==='e-dashboard'||action.target==='c-dashboard')){
-      const role=action.target==='e-dashboard'?'engineer':'company';
-      const entered=role==='engineer'?this.store.enterEngineer():this.store.enterCompany();
-      const continuar=this.query().get('continuar');
-      if(!entered){this.navigate('login',continuar?{continuar}:{});return;}
-      this.opening.play();
-      void this.router.navigateByUrl(accountReturn(role,continuar));
-      return;
-    }
     if(key.startsWith('signup')&&label==='Criar minha conta'){
-      this.submitSignup();
+      await this.submitSignup();
       return;
     }
     if(key==='recover'&&label==='Enviar link de recuperação'){
       if(this.require([],this.verifyEmail('E-mail')))this.navigate('recover-sent');return;
     }
     if(key==='e-profile'&&label==='Salvar e ver oportunidades'){await this.persistEngineer();return;}
-    if(key==='c-profile'&&label==='Salvar perfil empresarial'){this.persistCompany();return;}
+    if(key==='c-profile'&&label==='Salvar perfil empresarial'){await this.persistCompany();return;}
     if((key==='c-publish'||key==='c-edit')&&label==='Continuar'){this.saveDraft(key==='c-edit');return;}
     if((key==='c-publish-req'||key==='c-edit-req')&&['Publicar oportunidade','Salvar alterações'].includes(label)){
       this.publish(key==='c-edit-req');return;
@@ -701,7 +720,7 @@ export class ScenePage {
 
   private navigate(key:string,queryParams:Record<string,string>={},job=this.jobId(),person=this.personKey()){
     const exact:Record<string,string>={
-      landing:'/',login:'/entrar','login-role':'/entrar/perfil','signup-e':'/cadastro/engenheiro','signup-c':'/cadastro/empresa',
+      landing:'/',login:'/entrar','signup-e':'/cadastro/engenheiro','signup-c':'/cadastro/empresa',
       recover:'/recuperar-senha','recover-sent':'/recuperar-senha/confirmacao','e-dashboard':'/engenheiro',
       'e-profile':'/engenheiro/perfil','e-opps':'/engenheiro/oportunidades','e-opps-filter':'/engenheiro/oportunidades',
       'e-apps':'/engenheiro/candidaturas','e-apps-sent':'/engenheiro/candidaturas',
@@ -733,15 +752,14 @@ export class ScenePage {
 
   protected inkText(n:Ink):string{
     const s=n.str??'',x=n.x??0,y=n.y??0,key=this.page(),job=this.job(),person=this.person();
-    if(s==='Dados de demonstração'&&key==='e-profile'&&this.store.apiMode())return 'API local · Perfil';
     if(key.startsWith('e-')&&x<100&&y>=973){
       const pending=this.store.needsEngineerProfile();
-      const name=pending?(this.store.signUp()?.name??''):this.store.engineer().name;
+      const name=pending?(this.store.accountFor('engineer')?.name??''):this.store.engineer().name;
       if(s==='MC')return initials(name)||'–';
       if(s==='Mariana Costa')return name||'Perfil incompleto';
       if(s==='Engenharia Elétrica')return pending?'Complete seus dados':this.store.engineer().education;
     }
-    if(s==='Vale do Cedro'&&x<100)return topTextFormat(this.store.company().brand.replace(/^Indústria\s+/,''),19);
+    if(s==='Vale do Cedro'&&x<100)return topTextFormat((this.store.company().brand||this.store.accountFor('company')?.name||'Perfil da empresa').replace(/^Indústria\s+/,''),19);
     if(key==='recover-sent'&&s==='Se esse e-mail estiver cadastrado,')return 'O fluxo de recuperação é demonstrativo.';
     if(key==='recover-sent'&&s==='você receberá o link em instantes.')return 'Nenhum e-mail será enviado.';
     if(key==='e-opps'&&s==='3 oportunidades'){

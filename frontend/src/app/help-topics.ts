@@ -28,7 +28,7 @@ export const helpTopics = {
   },
   privacy: {
     question: 'Que dados a empresa vê na minha candidatura?',
-    answer: 'A triagem mostra os dados profissionais que acompanham a candidatura e o currículo, se houver anexo. Nesta demonstração, dados como CPF, data de nascimento e respostas opcionais ficam no seu perfil no navegador.',
+    answer: 'A triagem mostra os dados profissionais que acompanham a candidatura e o currículo, se houver anexo. Dados como CPF, data de nascimento e respostas opcionais ficam no seu perfil privado.',
     matches: /\b(?:privacidade|quem (?:ve|pode ver|tem acesso)|onde (?:ficam|salva))\b|\bempresa\b.*\b(?:ve|pode ver|consegue ver|tem acesso)\b|\b(?:cpf|data de nascimento|dados pessoais)\b.*\b(?:visivel|aparece|empresa)\b/,
   },
   resumeAnalysis: {
@@ -115,7 +115,7 @@ export const helpTopics = {
   },
   login: {
     question: 'Como faço login?',
-    answer: 'Abra Entrar, preencha o e-mail e a senha e escolha a área do engenheiro ou da empresa.',
+    answer: 'Abra Entrar, preencha o e-mail e a senha para acessar a área vinculada à sua conta.',
     link: { path: '/entrar', label: 'Ir para Entrar' },
     matches: /\b(?:login|entrar|acessar minha conta)\b/,
   },

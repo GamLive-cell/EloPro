@@ -66,12 +66,12 @@ export class DesktopNavigation {
   protected readonly area=computed(()=>this.role()==='company'?'Área da empresa':'Área do engenheiro');
   protected readonly account=computed(()=>{
     if(this.role()==='company'){
-      const name=this.store.company().brand.replace(/^Indústria\s+/,'');
+      const name=(this.store.company().brand||this.store.accountFor('company')?.name||'Perfil da empresa').replace(/^Indústria\s+/,'');
       return {name,initials:initials(name),detail:'Conta empresarial'};
     }
     if(this.store.needsEngineerProfile()){
-      const name=this.store.signUp()?.name||'Perfil incompleto';
-      return {name,initials:initials(this.store.signUp()?.name??'')||'–',detail:'Complete seus dados'};
+      const name=this.store.accountFor('engineer')?.name||'Perfil incompleto';
+      return {name,initials:initials(this.store.accountFor('engineer')?.name??'')||'–',detail:'Complete seus dados'};
     }
     const person=this.store.engineer();
     return {name:person.name,initials:initials(person.name),detail:person.education};

@@ -3,7 +3,9 @@
 .top-brand { display: none; }
 .overview-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 64px; background: #fff; border-bottom: 1px solid var(--line); padding: 0 clamp(24px, 4.2vw, 64px); color: var(--muted); }
 .top-label { color: var(--deep); font-weight: 720; font-size: 14px; }
-.top-demo { font-size: 12px; }
+.top-exit { min-height: 44px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.top-exit:hover, .top-exit:focus-visible { background: rgba(125, 159, 205, .2); }
+.top-exit:disabled { opacity: .65; cursor: wait; }
 .overview-content { width: min(1180px, 100% - clamp(44px, 8.4vw, 130px)); margin-inline: auto; padding-block: 42px 54px; }
 .overview-title { display: flex; justify-content: space-between; align-items: end; gap: 15px; margin-bottom: 24px; }
 .overview-title h1 { margin: 0; font-size: clamp(32px, 3.6vw, 53px); line-height: 1.05; letter-spacing: -.055em; overflow-wrap: anywhere; }

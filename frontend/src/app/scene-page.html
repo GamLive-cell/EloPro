@@ -5,7 +5,7 @@
     <ng-container [ngTemplateOutlet]="engineerProfile" />
   } @else if (!compact()) {
     <main class="desktop" [style.zoom]="zoom()" [style.background]="s.bg" [attr.aria-label]="title()">
-      <div class="surface" [attr.inert]="isModal()||integration()?'':null">
+      <div class="surface" [attr.inert]="isModal()?'':null">
         <h1 class="sr-only">{{title()}}</h1>
         @for (item of s.surface; track $index) {
           @if (!ownDynamic(item)) { <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:item,mobile:false}" /> }
@@ -48,8 +48,8 @@
     </main>
   } @else {
     <main class="compact-layout" [class.compact-app]="s.role" [class.compact-profile]="page()==='c-profile'" [attr.aria-label]="title()"
-      [eloTabSwipe]="!!s.role&&!isModal()&&!integration()&&!busy()" (tabSwipe)="swipeTab($event)">
-      <div [attr.inert]="isModal()||integration()?'':null">
+      [eloTabSwipe]="!!s.role&&!isModal()&&!busy()" (tabSwipe)="swipeTab($event)">
+      <div [attr.inert]="isModal()?'':null">
         <header class="compact-header">
           <div class="compact-brand"><elo-brand [inverse]="true" /></div>
           @if (s.role) { <span>Demonstração</span> }
@@ -142,16 +142,6 @@
       </div>
     }
   }
-  @if (integration()) {
-    <div class="compact-backdrop">
-      <section class="compact-dialog active-dialog" role="dialog" aria-modal="true" aria-labelledby="api-title">
-        <h2 id="api-title">Conexão com o cadastro de engenheiros</h2>
-        <p>O perfil pode ficar no navegador ou ser gravado no NestJS local. A integração utiliza a API de engenheiros da porta 3000.</p>
-        <label class="check mobile"><input type="checkbox" [checked]="store.apiMode()" (change)="store.setApiMode($any($event.target).checked)"> Salvar o perfil pela API local</label>
-        <div class="compact-actions"><button type="button" class="compact-action primary" (click)="closeIntegration()">Concluir</button></div>
-      </section>
-    </div>
-  }
   @if (error() || (notice()==='perfil-salvo' && (page()==='e-opps'||page()==='e-detail'))) {
     <div [attr.role]="error()?'alert':'status'" class="toast" [class.error]="error()" [class.app-toast]="compact() && s.role">
       {{error()||'Perfil profissional salvo.'}}
@@ -194,6 +184,12 @@
           </nav>
         }
 
+        @if (!signup && notice()==='servidor') {
+          <p class="login-lead" role="alert">Não foi possível abrir sua conta. Entre e tente novamente.</p>
+        }
+        @if (!signup && notice()==='conta-criada') {
+          <p class="login-lead" role="status">Sua conta foi criada. Entre com o e-mail e a senha que você cadastrou.</p>
+        }
         <form novalidate (submit)="signup ? submitSignup($event) : submitLogin($event)">
           <div class="login-fields" [class.signup-fields]="signup">
             @for (item of formFields(); track item.label) {
@@ -203,7 +199,7 @@
               }
             }
           </div>
-          <button class="compact-action primary login-submit" type="submit">{{signup?'Criar minha conta':'Entrar'}}</button>
+          <button class="compact-action primary login-submit" type="submit" [disabled]="busy()">{{busy()?(signup?'Criando conta…':'Entrando…'):signup?'Criar minha conta':'Entrar'}}</button>
         </form>
 
         @if (signup) {
@@ -233,7 +229,7 @@
 </ng-template>
 
 <ng-template #engineerProfile>
-  <div class="profile-shell" [class.compact-profile]="compact()" [attr.inert]="integration()?'':null">
+  <div class="profile-shell" [class.compact-profile]="compact()">
     @if (compact()) {
       <elo-mobile-navigation role="engineer" [active]="activeMobileTab()" (choose)="openMobileTab($event)" />
     } @else {
@@ -243,10 +239,9 @@
       <header class="profile-top">
         <a class="profile-mobile-brand" routerLink="/" aria-label="EloPro, página inicial"><elo-brand [inverse]="true" /></a>
         <span class="profile-desktop-title">Área do engenheiro</span>
-        <span>{{store.apiMode()?'API local · Perfil':'Dados de demonstração'}}</span>
       </header>
       <elo-email-banner />
-      <main class="profile-main" aria-labelledby="profile-title" [eloTabSwipe]="!integration()&&!busy()" (tabSwipe)="swipeTab($event)">
+      <main class="profile-main" aria-labelledby="profile-title" [eloTabSwipe]="!busy()" (tabSwipe)="swipeTab($event)">
         <div class="profile-heading"><h1 id="profile-title">Meu perfil profissional</h1><p>Campos com <span aria-hidden="true">*</span> são obrigatórios.</p></div>
         @if (notice()==='complete-perfil') {
           <p class="profile-intent" role="status">Complete e salve seu perfil para se candidatar.</p>
@@ -256,7 +251,7 @@
             <div class="profile-sections">
               <section class="profile-panel" aria-labelledby="identification-title">
                 <h2 id="identification-title">Dados pessoais</h2>
-                <p class="profile-panel-note">Telefone, CPF, nascimento e demais dados desta seção ficam no navegador nesta demonstração.</p>
+                <p class="profile-panel-note">Os dados desta seção ficam no seu perfil. Use o campo de e-mail para indicar seu endereço de contato.</p>
                 <ng-container [ngTemplateOutlet]="profileGrid" [ngTemplateOutletContext]="{$implicit:identificationLabels}" />
               </section>
               <section class="profile-panel" aria-labelledby="professional-title">
@@ -307,7 +302,6 @@
               <h2 id="attachments-title">Foto e currículo</h2>
               <ng-container [ngTemplateOutlet]="photoField" />
               <ng-container [ngTemplateOutlet]="resumeField" />
-              <button type="button" class="compact-action mobile-text-action profile-api" aria-label="Configurar conexão do perfil com a API local" (click)="openIntegration()">Conexão com a API local</button>
             </aside>
           </div>
           <div class="profile-actions">
