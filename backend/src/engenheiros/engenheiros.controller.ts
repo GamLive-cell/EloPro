@@ -4,6 +4,7 @@ import {
   Post,
   Body,
   Patch,
+  Put,
   Param,
   Delete,
   Header,
@@ -15,6 +16,7 @@ import { ContaPolicy } from '../auth/conta.policy';
 
 import { EngenheirosService } from './engenheiros.service';
 import { CreateEngenheiroDto } from './dto/create-engenheiro.dto';
+import { SalvarPerfilDto } from './dto/salvar-perfil.dto';
 import { UpdateEngenheiroDto } from './dto/update-engenheiro.dto';
 
 @Controller('engenheiros')
@@ -31,6 +33,18 @@ export class EngenheirosController {
   @Header('Cache-Control', 'no-store')
   findAll(@CurrentUser() conta: ContaAtual) {
     return this.engenheirosService.findAll(conta.id);
+  }
+
+  @Get('me')
+  @Header('Cache-Control', 'no-store')
+  async findProfile(@CurrentUser() conta: ContaAtual) {
+    return { perfil: await this.engenheirosService.findProfile(conta.id) };
+  }
+
+  @Put('me')
+  @Header('Cache-Control', 'no-store')
+  saveProfile(@CurrentUser() conta: ContaAtual, @Body() dto: SalvarPerfilDto) {
+    return this.engenheirosService.saveProfile(conta, dto);
   }
 
   @Get(':id')

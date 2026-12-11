@@ -1,6 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
 
+import type { DadosPessoaisDto, IdiomaDto } from '../dto/salvar-perfil.dto';
+
 export type EngenheiroDocument = HydratedDocument<Engenheiro>;
 
 @Schema({ timestamps: true, collection: 'engenheiros' })
@@ -51,6 +53,21 @@ export class Engenheiro {
 
   @Prop({ default: false })
   disponibilidadeMudanca!: boolean;
+
+  @Prop({ lowercase: true, trim: true })
+  emailContato?: string;
+
+  @Prop()
+  jornada?: string;
+
+  @Prop({
+    type: [{ _id: false, nome: String, nivel: String }],
+    default: undefined,
+  })
+  idiomas?: IdiomaDto[];
+
+  @Prop({ type: SchemaTypes.Mixed })
+  dadosPessoais?: DadosPessoaisDto;
 }
 
 export const EngenheiroSchema = SchemaFactory.createForClass(Engenheiro);

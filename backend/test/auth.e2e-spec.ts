@@ -199,6 +199,110 @@ describe('Contas e login (e2e)', () => {
     await titular.patch(perfil).send({ email: empresa.email }).expect(403);
     await titular.patch(perfil).send({ cidade: 'Caucaia' }).expect(200);
     await titular.delete(perfil).expect(200);
+
+    await request(servidor).get('/engenheiros/me').expect(401);
+    await recrutador.get('/engenheiros/me').expect(403);
+    await titular.get('/empresas/me').expect(403);
+    await titular.get('/engenheiros/me').expect(200, { perfil: null });
+    await recrutador.get('/empresas/me').expect(200, { perfil: null });
+    const { email: _emailDaConta, ...profissional } = dados;
+    const completo = {
+      ...profissional,
+      emailContato: 'contato@example.com',
+      jornada: 'Integral',
+      habilidades: ['Comunicação'],
+      idiomas: [{ nome: 'Português', nivel: 'Nativo' }],
+      pretensaoSalarial: 7000,
+      dadosPessoais: {
+        telefone: '48999998888',
+        cpf: '52998224725',
+        nascimento: '1997-04-20',
+        nacionalidade: 'Brasileira',
+        estadoCivil: 'Prefiro não informar',
+        sexo: 'Prefiro não informar',
+        redesSociais: { linkedin: 'https://www.linkedin.com/in/exemplo' },
+        corRaca: 'Prefiro não informar',
+      },
+    };
+    await titular
+      .put('/engenheiros/me')
+      .send({ ...completo, idiomas: [] })
+      .expect(400);
+    await titular
+      .put('/engenheiros/me')
+      .send({ ...completo, contaId: contaDoEngenheiro.id })
+      .expect(400);
+    await titular
+      .put('/engenheiros/me')
+      .send({
+        ...completo,
+        dadosPessoais: { ...completo.dadosPessoais, nascimento: '1997-02-30' },
+      })
+      .expect(400);
+    await outro.put('/engenheiros/me').send(completo).expect(409);
+    await outro.get('/engenheiros/me').expect(200, { perfil: null });
+
+    const salvo = await titular
+      .put('/engenheiros/me')
+      .send(completo)
+      .expect(200);
+    const lido = await titular
+      .get('/engenheiros/me')
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(lido.body.perfil).toMatchObject({
+      ...completo,
+      email: engenheiro.email,
+    });
+    expect(
+      await mongo
+        .collection('engenheiros')
+        .countDocuments({ email: engenheiro.email }),
+    ).toBe(1);
+    expect((await titular.get('/auth/me').expect(200)).body).toMatchObject({
+      email: engenheiro.email,
+      emailVerificado: false,
+    });
+
+    const atualizado = await titular
+      .put('/engenheiros/me')
+      .send({
+        ...completo,
+        pretensaoSalarial: null,
+        dadosPessoais: { ...completo.dadosPessoais, corRaca: undefined },
+      })
+      .expect(200);
+    expect(atualizado.body._id).toBe(salvo.body._id);
+    expect(atualizado.body).not.toHaveProperty('pretensaoSalarial');
+    expect(atualizado.body.dadosPessoais).not.toHaveProperty('corRaca');
+
+    const dadosEmpresa = {
+      razaoSocial: 'Empresa de Teste Ltda.',
+      nomeFantasia: 'Empresa de Teste',
+      cnpj: '12345678000100',
+      emailContato: 'recrutamento@example.com',
+      cidade: 'Fortaleza',
+      estado: 'CE',
+      segmento: 'Energia',
+      descricao: 'Projetos industriais.',
+    };
+    await request(servidor).put('/empresas/me').send(dadosEmpresa).expect(401);
+    await titular.put('/empresas/me').send(dadosEmpresa).expect(403);
+    await recrutador
+      .put('/empresas/me')
+      .send({ ...dadosEmpresa, cnpj: '123' })
+      .expect(400);
+    const registros = await Promise.all([
+      recrutador.put('/empresas/me').send(dadosEmpresa).expect(200),
+      recrutador.put('/empresas/me').send(dadosEmpresa).expect(200),
+    ]);
+    expect(registros[0].body._id).toBe(registros[1].body._id);
+    const atual = await recrutador
+      .get('/empresas/me')
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(atual.body.perfil).toMatchObject(dadosEmpresa);
+    expect(await mongo.collection('empresas').countDocuments()).toBe(1);
   });
 
   it('recusa início de sessão de outra origem e encerra sessões expiradas', async () => {

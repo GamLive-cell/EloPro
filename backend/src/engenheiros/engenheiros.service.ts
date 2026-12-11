@@ -6,12 +6,14 @@ import {
   ForbiddenException,
   type OnModuleInit,
 } from '@nestjs/common';
+import { instanceToPlain } from 'class-transformer';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, isObjectIdOrHexString } from 'mongoose';
 import { type ContaAtual, normalizarEmail } from '../auth/conta';
 
 import { Engenheiro } from './entities/engenheiro.entity';
 import { CreateEngenheiroDto } from './dto/create-engenheiro.dto';
+import { SalvarPerfilDto } from './dto/salvar-perfil.dto';
 import { UpdateEngenheiroDto } from './dto/update-engenheiro.dto';
 
 @Injectable()
@@ -33,6 +35,58 @@ export class EngenheirosService implements OnModuleInit {
       perfil.contaId = new Types.ObjectId(conta.id);
       return await perfil.save();
     } catch (error) {
+      this.verificarDuplicidade(error);
+      throw error;
+    }
+  }
+
+  findProfile(contaId: string) {
+    return this.engenheiroModel.findOne({ contaId }).exec();
+  }
+
+  async saveProfile(conta: ContaAtual, dto: SalvarPerfilDto) {
+    if (dto.dadosPessoais.nascimento > new Date().toISOString().slice(0, 10)) {
+      throw new BadRequestException('Informe uma data de nascimento válida');
+    }
+
+    const contaId = new Types.ObjectId(conta.id);
+    const { pretensaoSalarial, dadosPessoais, ...campos } = dto;
+    const update = {
+      $set: {
+        ...campos,
+        dadosPessoais: instanceToPlain(dadosPessoais, {
+          exposeUnsetFields: false,
+        }),
+        email: conta.email,
+        crea: dto.crea ?? '',
+        certificacoes: dto.certificacoes ?? [],
+        experienciaIndustrialMeses: dto.experienciaIndustrialMeses ?? 0,
+        disponibilidadeMudanca: dto.disponibilidadeMudanca ?? false,
+        ...(pretensaoSalarial != null ? { pretensaoSalarial } : {}),
+      },
+      ...(pretensaoSalarial == null
+        ? { $unset: { pretensaoSalarial: 1 } }
+        : {}),
+    };
+
+    try {
+      return await this.engenheiroModel
+        .findOneAndUpdate({ contaId }, update, {
+          upsert: true,
+          returnDocument: 'after',
+          runValidators: true,
+        })
+        .exec();
+    } catch (error) {
+      if (this.isDuplicate(error)) {
+        const perfil = await this.engenheiroModel
+          .findOneAndUpdate({ contaId }, update, {
+            returnDocument: 'after',
+            runValidators: true,
+          })
+          .exec();
+        if (perfil) return perfil;
+      }
       this.verificarDuplicidade(error);
       throw error;
     }
@@ -107,13 +161,17 @@ export class EngenheirosService implements OnModuleInit {
     }
   }
 
-  private verificarDuplicidade(error: unknown) {
-    if (
+  private isDuplicate(error: unknown): boolean {
+    return (
       typeof error === 'object' &&
       error !== null &&
       'code' in error &&
       error.code === 11000
-    ) {
+    );
+  }
+
+  private verificarDuplicidade(error: unknown) {
+    if (this.isDuplicate(error)) {
       throw new ConflictException(
         'Já existe um perfil para esta conta ou e-mail',
       );

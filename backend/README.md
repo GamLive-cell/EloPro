@@ -1,6 +1,6 @@
 # Back-end do EloPro
 
-API em NestJS com MongoDB e Mongoose. O back-end tem cadastro de contas, login por sessão e persistência do perfil de engenheiro. O módulo de empresas tem as rotas iniciais e será integrado ao banco numa etapa própria.
+API em NestJS com MongoDB e Mongoose. O back-end tem cadastro de contas, login por sessão e persistência dos perfis de engenheiro e de empresa.
 
 ## Rodar localmente
 
@@ -22,7 +22,7 @@ O `.env.local` tem prioridade sobre o `.env`. Variáveis definidas no ambiente d
 | `MONGODB_DB`  | `elopro`                    | Nome do banco usado pelo Mongoose           |
 | `PORT`        | `3000`                      | Porta HTTP da API                           |
 
-O banco e as coleções são preparados conforme os módulos passam a usá-los. Esta etapa usa o MongoDB instalado e prepara `contas`, `sessoes` e a coleção existente `engenheiros`.
+O banco e as coleções são preparados conforme os módulos passam a usá-los. O ambiente local usa as coleções `contas`, `sessoes`, `engenheiros` e `empresas`.
 
 ## Conferir a conexão
 
@@ -39,7 +39,7 @@ A rota `GET /health` faz um `ping` no MongoDB pela conexão da aplicação, com 
 | `200` | `{"status":"ok","database":"up"}`      | A API conseguiu consultar o MongoDB             |
 | `503` | `{"status":"error","database":"down"}` | A API está no ar e a consulta ao MongoDB falhou |
 
-Se a API não iniciar, confira se o serviço `MongoDB` está em execução e se o valor de `MONGODB_URI` em `.env.local` corresponde à instalação. O Angular usa o proxy de desenvolvimento para encaminhar `/api/engenheiros` à porta `3000`.
+Se a API não iniciar, confira se o serviço `MongoDB` está em execução e se o valor de `MONGODB_URI` em `.env.local` corresponde à instalação. O Angular usa o proxy de desenvolvimento para encaminhar as chamadas de `/api` à porta `3000`.
 
 ## Compilar e testar
 
@@ -49,8 +49,12 @@ npm.cmd test -- --runInBand
 npm.cmd run test:e2e -- --runInBand
 ```
 
-Os testes unitários simulam o MongoDB e verificam o comportamento da rota de saúde. Os testes de integração iniciam a aplicação e consultam `GET /health` usando o MongoDB configurado para o ambiente local.
+Os testes unitários simulam o MongoDB e verificam o comportamento da rota de saúde. Os testes de integração verificam a saúde da API, o login e a leitura e gravação de perfis usando o MongoDB local.
 
 ## Contas e login
 
 O [guia de contas e login](docs/contas-e-login.md) descreve as rotas de cadastro, sessão e logout, as permissões e um exemplo completo para testar no PowerShell.
+
+## Perfis
+
+O [guia de perfis](docs/perfis.md) descreve o preenchimento dos formulários, as rotas privadas e a persistência no MongoDB.
