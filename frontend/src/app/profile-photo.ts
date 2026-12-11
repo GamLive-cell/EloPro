@@ -1,88 +1,164 @@
-import { Component, input, output, signal } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { Component, DestroyRef, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const maxBytes = 10 * 1024 * 1024;
-const photoSize = 384;
+const arrowMovement: Partial<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 @Component({
   selector: 'elo-profile-photo',
-  template: `
-    <div class="photo-field" role="group" aria-labelledby="profile-photo-title">
-      <div class="avatar">
-        @if (photo(); as src) {
-          <img [src]="src" alt="Foto de perfil" width="56" height="56">
-        } @else {
-          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
-        }
-      </div>
-      <div>
-        <strong id="profile-photo-title">Foto de perfil</strong>
-        <div class="actions">
-          <input #picker type="file" hidden accept="image/jpeg,image/png,image/webp" (change)="selectPhoto(picker)">
-          <button type="button" [disabled]="loading()" (click)="picker.click()">{{photo()?'Trocar foto':'Adicionar foto'}}</button>
-          @if (photo()) { <button type="button" [disabled]="loading()" (click)="removePhoto()">Remover foto</button> }
-        </div>
-        @if (error()) { <small class="photo-error" role="alert">{{error()}}</small> }
-        @else { <small>{{loading()?'Preparando foto…':'Salva neste navegador.'}}</small> }
-      </div>
-    </div>
-  `,
-  styles: `
-    :host{display:block}
-    .photo-field{display:flex;align-items:center;gap:13px;color:var(--deep)}
-    .avatar{display:grid;place-items:center;width:56px;height:56px;flex:none;overflow:hidden;border-radius:50%;background:var(--tint);color:var(--action)}
-    .avatar img{display:block;object-fit:cover}
-    svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
-    strong{font-size:15px}
-    small{display:block;font-size:12px;line-height:17px;color:var(--muted)}
-    .photo-error{color:var(--error)}
-    .actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin:4px 0}
-    button{min-height:30px;padding:0 9px;border:1px solid var(--border);border-radius:6px;background:white;color:var(--action);font-size:13px;font-weight:650;cursor:pointer}
-    button:disabled{cursor:wait;opacity:.65}
-    @media(max-width:600px){button{min-height:38px}}
-  `,
+  imports: [DecimalPipe],
+  templateUrl: './profile-photo.html',
+  styleUrl: './profile-photo.css',
 })
 export class ProfilePhoto {
   readonly photo = input<string>();
-  readonly photoChange = output<string|undefined>();
+  readonly photoChange = output<string | undefined>();
   readonly loadingChange = output<boolean>();
+  protected readonly photoSize = 384;
   protected readonly loading = signal(false);
+  protected readonly zoom = signal(1);
   protected readonly error = signal('');
+  protected readonly editorError = signal('');
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly chooseButton = viewChild<ElementRef<HTMLButtonElement>>('chooseButton');
+  private readonly frame = viewChild.required<ElementRef<HTMLDivElement>>('frame');
+  private readonly cropCanvas = viewChild.required<ElementRef<HTMLCanvasElement>>('cropCanvas');
+  private readonly preview = viewChild.required<ElementRef<HTMLCanvasElement>>('preview');
+  private bitmap?: ImageBitmap;
+  private center = { x: 0, y: 0 };
+  private pointer?: { id: number; x: number; y: number };
 
-  protected async selectPhoto(picker: HTMLInputElement) {
+  constructor() {
+    this.destroyRef.onDestroy(() => this.releaseImage());
+  }
+
+  protected async selectPhoto(picker: HTMLInputElement, editor: HTMLDialogElement) {
     const file = picker.files?.[0];
     picker.value = '';
-    if (!file) return;
+    if (!file || this.loading() || editor.open) return;
     if (!imageTypes.includes(file.type) || file.size > maxBytes) {
       this.error.set('Escolha uma imagem JPG, PNG ou WebP de até 10 MB.');
       return;
     }
     this.error.set('');
+    this.editorError.set('');
     this.loading.set(true);
     this.loadingChange.emit(true);
-    let bitmap: ImageBitmap|undefined;
     try {
-      bitmap = await createImageBitmap(file);
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = photoSize;
-      const context = canvas.getContext('2d', {alpha:false});
-      if (!context) throw new Error('Canvas indisponível');
-      const size = Math.min(bitmap.width, bitmap.height);
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, photoSize, photoSize);
-      context.drawImage(bitmap, (bitmap.width-size)/2, (bitmap.height-size)/2, size, size, 0, 0, photoSize, photoSize);
-      this.photoChange.emit(canvas.toDataURL('image/jpeg', 0.86));
+      const bitmap = await createImageBitmap(file);
+      if (this.destroyRef.destroyed) {
+        bitmap.close();
+        return;
+      }
+      this.bitmap = bitmap;
+      this.zoom.set(1);
+      this.centerImage();
+      editor.showModal();
+      this.frame().nativeElement.focus({ preventScroll: true });
     } catch {
+      if (this.destroyRef.destroyed) return;
+      this.releaseImage();
       this.error.set('Não foi possível abrir essa imagem. Escolha outro arquivo.');
-    } finally {
-      bitmap?.close();
-      this.loading.set(false);
       this.loadingChange.emit(false);
+    } finally {
+      if (!this.destroyRef.destroyed) this.loading.set(false);
     }
+  }
+
+  protected centerImage() {
+    if (!this.bitmap) return;
+    this.center = { x: this.bitmap.width / 2, y: this.bitmap.height / 2 };
+    this.drawCrop();
+  }
+
+  protected changeZoom(value: number) {
+    this.zoom.set(value);
+    this.drawCrop();
+  }
+
+  protected startDrag(event: PointerEvent, frame: HTMLElement) {
+    if (event.button !== 0 || this.pointer) return;
+    frame.setPointerCapture(event.pointerId);
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  }
+
+  protected drag(event: PointerEvent, frame: HTMLElement) {
+    const pointer = this.pointer;
+    if (pointer?.id !== event.pointerId) return;
+    const width = frame.getBoundingClientRect().width;
+    this.moveImage((event.clientX - pointer.x) / width, (event.clientY - pointer.y) / width);
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  }
+
+  protected stopDrag(event: PointerEvent) {
+    if (this.pointer?.id === event.pointerId) this.pointer = undefined;
+  }
+
+  protected moveWithKeys(event: KeyboardEvent) {
+    const step = arrowMovement[event.key];
+    if (!step) return;
+    event.preventDefault();
+    this.moveImage(step[0] * 0.035, step[1] * 0.035);
+  }
+
+  protected applyPhoto(editor: HTMLDialogElement) {
+    try {
+      const src = this.cropCanvas().nativeElement.toDataURL('image/jpeg', 0.86);
+      this.photoChange.emit(src);
+      editor.close();
+    } catch {
+      this.editorError.set('Não foi possível aplicar o enquadramento. Tente novamente.');
+    }
+  }
+
+  protected closeEditor() {
+    this.releaseImage();
+    this.loadingChange.emit(false);
+    this.chooseButton()?.nativeElement.focus({ preventScroll: true });
   }
 
   protected removePhoto() {
     this.error.set('');
     this.photoChange.emit(undefined);
+  }
+
+  private releaseImage() {
+    this.bitmap?.close();
+    this.bitmap = undefined;
+    this.pointer = undefined;
+  }
+
+  private moveImage(x: number, y: number) {
+    const bitmap = this.bitmap;
+    if (!bitmap) return;
+    const side = Math.min(bitmap.width, bitmap.height) / this.zoom();
+    this.center.x -= x * side;
+    this.center.y -= y * side;
+    this.drawCrop();
+  }
+
+  private drawCrop() {
+    const bitmap = this.bitmap;
+    if (!bitmap) return;
+    const side = Math.min(bitmap.width, bitmap.height) / this.zoom();
+    const half = side / 2;
+    this.center.x = Math.min(bitmap.width - half, Math.max(half, this.center.x));
+    this.center.y = Math.min(bitmap.height - half, Math.max(half, this.center.y));
+    const frame = this.cropCanvas().nativeElement;
+    const preview = this.preview().nativeElement;
+    const context = frame.getContext('2d', { alpha: false });
+    const previewContext = preview.getContext('2d', { alpha: false });
+    if (!context || !previewContext) throw new Error('Canvas indisponível.');
+
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, frame.width, frame.height);
+    context.drawImage(bitmap, this.center.x - half, this.center.y - half, side, side, 0, 0, frame.width, frame.height);
+    previewContext.drawImage(frame, 0, 0, preview.width, preview.height);
   }
 }
