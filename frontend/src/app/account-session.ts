@@ -98,7 +98,7 @@ export class AccountSession {
 
   async confirmVerificationCode(codigo: string): Promise<void> {
     const id = this.current()?.id;
-    await firstValueFrom(this.http.post('/api/auth/email/confirmar', {codigo}).pipe(timeout(8000)));
+    await firstValueFrom(this.http.post('/api/auth/email/confirmar', {codigo}).pipe(timeout(12000)));
     this.markEmailVerified(id);
   }
 

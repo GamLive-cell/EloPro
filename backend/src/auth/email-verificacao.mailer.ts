@@ -4,6 +4,10 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import {
+  emailDeConfirmacao,
+  emailDoCodigo,
+} from './email-verificacao.conteudo';
 
 @Injectable()
 export class EmailVerificacaoMailer {
@@ -15,9 +19,25 @@ export class EmailVerificacaoMailer {
     this.configuracao();
   }
 
-  async enviar(destinatario: string, codigo: string, validadeMinutos: number) {
+  enviar(destinatario: string, codigo: string, validadeMinutos: number) {
+    return this.entregar(destinatario, emailDoCodigo(codigo, validadeMinutos));
+  }
+
+  async enviarConfirmacao(destinatario: string) {
+    try {
+      await this.entregar(destinatario, emailDeConfirmacao());
+    } catch {
+      this.logger.warn(
+        'A conta foi verificada, mas o e-mail de confirmação não foi aceito.',
+      );
+    }
+  }
+
+  private async entregar(
+    destinatario: string,
+    conteudo: ReturnType<typeof emailDoCodigo>,
+  ) {
     const { chave, remetente } = this.configuracao();
-    const mensagem = `Seu código de verificação do EloPro é ${codigo}. Ele vale por ${validadeMinutos} minutos.`;
     try {
       const resposta = await fetch('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
@@ -25,22 +45,19 @@ export class EmailVerificacaoMailer {
         body: JSON.stringify({
           sender: { name: 'EloPro', email: remetente },
           to: [{ email: destinatario }],
-          subject: 'Seu código de verificação do EloPro',
-          textContent: `${mensagem}\n\nSe você não solicitou este código, ignore o e-mail.`,
+          ...conteudo,
         }),
         redirect: 'error',
         signal: AbortSignal.timeout(8000),
       });
       await resposta.body?.cancel();
       if (resposta.ok) return;
-      this.logger.warn(
-        `O Brevo recusou o envio do código (HTTP ${resposta.status}).`,
-      );
+      this.logger.warn(`O Brevo recusou o e-mail (HTTP ${resposta.status}).`);
     } catch {
       this.logger.warn('Não foi possível obter uma resposta do Brevo.');
     }
     throw new ServiceUnavailableException(
-      'Não foi possível enviar o código. Tente novamente em instantes.',
+      'Não foi possível enviar o e-mail. Tente novamente em instantes.',
     );
   }
 

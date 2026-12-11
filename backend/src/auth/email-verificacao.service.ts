@@ -153,8 +153,9 @@ export class EmailVerificacaoService {
         $unset: { verificacaoEmail: 1 },
       })
       .exec();
-    if (
-      !verificada.matchedCount &&
+    if (verificada.matchedCount) {
+      await this.mailer.enviarConfirmacao(conta.email);
+    } else if (
       !(await this.contas.exists({ ...filtroConta, emailVerificado: true }))
     ) {
       throw new BadRequestException(

@@ -358,7 +358,9 @@ describe('Contas e login (e2e)', () => {
       .expect(200);
 
     const mensagens: { codigo: string; destino: string }[] = [];
+    const confirmacoes: { destino: string; assunto: string }[] = [];
     let falhaDeEnvio = false;
+    let falhaDeConfirmacao = false;
     const transporte = jest
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async (url, opcoes) => {
@@ -368,15 +370,31 @@ describe('Contas e login (e2e)', () => {
         );
         const corpo = JSON.parse(opcoes?.body as string) as {
           sender: { email: string };
+          htmlContent: string;
+          subject: string;
           textContent: string;
           to: { email: string }[];
         };
         expect(corpo.sender.email).toBe('verificacao@example.com');
+        expect(corpo.htmlContent).toContain('/assets/elopro-oficial.png');
+        expect(corpo.htmlContent).toContain('alt="EloPro"');
+        if (corpo.subject === 'Seu e-mail foi confirmado no EloPro') {
+          expect(corpo.htmlContent).toContain('Parabéns!');
+          expect(corpo.textContent).toContain('Minhas candidaturas');
+          expect(corpo.textContent).not.toMatch(/\b\d{6}\b/);
+          confirmacoes.push({
+            destino: corpo.to[0].email,
+            assunto: corpo.subject,
+          });
+          return new Response(null, { status: falhaDeConfirmacao ? 503 : 201 });
+        }
         const codigo = corpo.textContent.match(/\b\d{6}\b/)?.[0];
         if (!codigo)
           throw new Error(
             'A mensagem de teste deve ter um código de seis dígitos.',
           );
+        expect(corpo.htmlContent).toContain(codigo);
+        expect(corpo.htmlContent).toContain('10 minutos');
         mensagens.push({ codigo, destino: corpo.to[0].email });
         return Promise.resolve(
           new Response(null, { status: falhaDeEnvio ? 503 : 201 }),
@@ -448,9 +466,11 @@ describe('Contas e login (e2e)', () => {
 
       await liberarReenvio();
       await titular.post('/auth/email/codigo').expect(200);
-      await confirmar(mensagens.at(-1)!.codigo).expect(200, {
-        emailVerificado: true,
-      });
+      const codigoValido = mensagens.at(-1)!.codigo;
+      await Promise.all([
+        confirmar(codigoValido).expect(200, { emailVerificado: true }),
+        confirmar(codigoValido).expect(200, { emailVerificado: true }),
+      ]);
       expect(
         (await titular.get('/auth/me').expect(200)).body.emailVerificado,
       ).toBe(true);
@@ -462,6 +482,25 @@ describe('Contas e login (e2e)', () => {
         .post('/auth/email/codigo')
         .expect(200, { emailVerificado: true });
       expect(mensagens).toHaveLength(4);
+      expect(confirmacoes).toEqual([
+        {
+          destino: engenheiro.email,
+          assunto: 'Seu e-mail foi confirmado no EloPro',
+        },
+      ]);
+      await confirmar(codigoValido).expect(200, { emailVerificado: true });
+      expect(confirmacoes).toHaveLength(1);
+
+      await outro.post('/auth/email/codigo').expect(200);
+      falhaDeConfirmacao = true;
+      await outro
+        .post('/auth/email/confirmar')
+        .send({ codigo: mensagens.at(-1)!.codigo })
+        .expect(200, { emailVerificado: true });
+      expect(confirmacoes).toHaveLength(2);
+      expect(
+        (await outro.get('/auth/me').expect(200)).body.emailVerificado,
+      ).toBe(true);
     } finally {
       transporte.mockRestore();
     }

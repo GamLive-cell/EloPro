@@ -4,6 +4,8 @@ O engenheiro pode entrar e editar o perfil com a verificação pendente. O aviso
 
 O destinatário é o e-mail usado para entrar. O endereço de contato editável no perfil tem outra finalidade. Ao confirmar o código, o servidor atualiza `emailVerificado` na conta do MongoDB. A confirmação permanece válida ao sair, recarregar ou entrar em outro dispositivo. Ao voltar para uma candidatura, o engenheiro confirma o envio no formulário da vaga.
 
+O EloPro envia o código e confirma o sucesso em dois e-mails com a logo oficial. Ambas têm versões em HTML e em texto simples. A confirmação é enviada apenas quando a conta passa de pendente para verificada. Se o Brevo recusar essa mensagem, a conta continua verificada e o back-end registra a falha de envio.
+
 ## Configurar o Brevo
 
 1. Crie uma conta no [Brevo](https://app.brevo.com/account/register) e escolha o plano gratuito. Ele permite até 300 envios por dia. [Limites do plano gratuito](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan)
