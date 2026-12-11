@@ -529,7 +529,7 @@
               [attr.autocomplete]="n.fieldType==='password'?(page().startsWith('signup')?'new-password':'current-password'):n.fieldType==='email'?'email':n.fieldType==='tel'?'tel':null"
               [attr.aria-invalid]="errs()[n.label]?true:null" [attr.aria-describedby]="helpId"
               [attr.max]="n.fieldType==='date'?latestBirthDate:null" [attr.maxlength]="n.label==='CPF'?14:null"
-              (input)="inputChange(n.label,$any($event.target))" (keydown.enter)="submitFromField($event)">
+              (input)="inputChange(n.label,$any($event.target),$event)" (blur)="n.label==='CPF'&&checkCpf()" (keydown.enter)="submitFromField($event)">
           }
         } }
         @if(n.glyph && !mobile) { <svg class="field-icon" aria-hidden="true" [attr.viewBox]="(n.x+n.w-39)+' '+(n.y+n.offset+11)+' 30 25'"><path [attr.d]="n.glyph"/></svg> }

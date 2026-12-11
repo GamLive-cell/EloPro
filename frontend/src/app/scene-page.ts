@@ -23,9 +23,9 @@ import { ResumePicker, type ResumeSelection } from './resume-picker';
 import { ResumeReview } from './resume-review';
 import { canAnalyzeResume, resumeFields, type ResumeProfilePatch } from './resume-analysis';
 import {
-  additionalProfileFields, behavioralSkills, describeLanguage, formatCpf, languageLevels, LanguageLevel, languageSuggestions,
-  optionalPersonalFields, optionalProfileLabels, parseSocialLink, parseSocialLinks, personalFields, ProfileLanguage,
-  profileChoices, restoreSocialProfiles, socialFields, SocialNetwork, socialNetwork, socialProfileLabels, todayForInput, validBirthDate, validCpf,
+  additionalProfileFields, behavioralSkills, cpfError, describeLanguage, formatCpf, formatPhone, languageLevels, LanguageLevel, languageSuggestions,
+  normalizePhone, optionalPersonalFields, optionalProfileLabels, parseSocialLink, parseSocialLinks, personalFields, ProfileLanguage,
+  profileChoices, restoreSocialProfiles, socialFields, SocialNetwork, socialNetwork, socialProfileLabels, todayForInput, validBirthDate,
 } from './profile-details';
 import { downloadResume, ResumeAttachment, resumeSize } from './resume-files';
 import { AccountSession, describeApiError } from './account-session';
@@ -328,8 +328,8 @@ export class ScenePage {
         'Cidade':newAccount?'':p.city,'Estado':newAccount?'':p.state,'Posso me mudar de cidade ou estado':!newAccount&&p.canMove,
       });
       for(const [label,key] of [...personalFields,...optionalPersonalFields]){
-        const value=newAccount?undefined:p.personal?.[key];
-        next[label]=Array.isArray(value)?value.join('\n'):key==='cpf'?formatCpf(value??''):value??'';
+        const value=newAccount?'':p.personal?.[key]??'';
+        next[label]=key==='cpf'?formatCpf(value):key==='phone'?formatPhone(value):value;
       }
       const social=restoreSocialProfiles(newAccount?undefined:p.personal);
       for(const [label,network] of socialFields)next[label]=social.profiles[network]??'';
@@ -386,15 +386,39 @@ export class ScenePage {
   protected applyResumeSuggestions(patch:ResumeProfilePatch){
     for(const label of resumeFields){
       const value=patch[label];
-      if(value!==undefined)this.fieldChange(label,value);
+      if(value!==undefined)this.fieldChange(label,label==='Telefone para contato'?formatPhone(value):value);
     }
   }
-  protected inputChange(label:string, input:HTMLInputElement){
-    if(label==='CPF'){
-      const formatted=formatCpf(input.value);
-      if(formatted!==input.value)input.value=formatted;
+  protected inputChange(label:string, input:HTMLInputElement, event:Event){
+    if(label==='Telefone para contato'||label==='CPF'){
+      const format=label==='CPF'?formatCpf:formatPhone;
+      let value=input.value;
+      let cursor=input.selectionStart??value.length;
+      let formatted=format(value);
+      if((event as InputEvent).inputType==='deleteContentBackward'&&formatted===this.fieldValue(label)&&value!==formatted){
+        const precedingDigit=value.slice(0,cursor).search(/\d\D*$/);
+        if(precedingDigit>=0){
+          value=value.slice(0,precedingDigit)+value.slice(precedingDigit+1);
+          cursor=precedingDigit;
+          formatted=format(value);
+        }
+      }
+      if(formatted!==input.value){
+        const prefixLength=value.slice(0,cursor).replace(/[^\d+]/g,'').length;
+        const positions=Array.from(formatted.matchAll(/[\d+]/g));
+        const previous=positions[prefixLength-1]?.index;
+        const newCursor=cursor===value.length||prefixLength>positions.length?formatted.length:(previous??-1)+1;
+        input.value=formatted;
+        input.setSelectionRange(newCursor,newCursor);
+      }
     }
     this.fieldChange(label,input.value);
+    if(label==='CPF'&&digits(input.value).length===11)this.checkCpf();
+  }
+
+  protected checkCpf(){
+    const cpf=this.fieldValue('CPF');
+    if(cpf)this.errs.update(errors=>({...errors,CPF:cpfError(cpf)}));
   }
   protected pickCity(city:Municipality){
     this.fieldChange('Cidade',city.name);
@@ -505,7 +529,7 @@ export class ScenePage {
     const v=(l:string)=>this.fieldValue(l).trim();
     const months=Number(v('Experiência industrial em meses'));
     const salary=numberInput(v('Pretensão salarial mensal'));
-    const phone=v('Telefone para contato').replace(/[().\s-]/g,'');
+    const phone=normalizePhone(v('Telefone para contato'));
     const cpf=digits(v('CPF'));
     const birthDate=v('Data de nascimento');
     const socialLinks=parseSocialLinks(v('Outros links'));
@@ -518,7 +542,8 @@ export class ScenePage {
     if(!LEVELS.includes(v('Nível profissional') as Level))validation['Nível profissional']='Selecione um nível profissional.';
     if(!UF.test(apiFormat(v('Estado'))))validation['Estado']='Selecione uma unidade federativa.';
     if(!/^(?:\d{10,11}|\+\d{10,15})$/.test(phone))validation['Telefone para contato']='Informe o telefone com DDD ou código internacional.';
-    if(!validCpf(cpf))validation['CPF']='Informe um CPF válido.';
+    const cpfIssue=cpf&&cpfError(cpf);
+    if(cpfIssue)validation['CPF']=cpfIssue;
     if(!validBirthDate(birthDate))validation['Data de nascimento']='Informe uma data de nascimento válida.';
     if(!socialLinks)validation['Outros links']='Informe um link válido por linha.';
     for(const [label,network] of socialFields){

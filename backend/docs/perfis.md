@@ -28,6 +28,8 @@ O formulário envia nome, e-mail de contato, formação, senioridade, cidade, UF
 
 Os dados pessoais obrigatórios incluem telefone, CPF, nascimento, nacionalidade, estado civil e sexo. Redes sociais, links, identidade de gênero, orientação sexual e cor ou raça são opcionais. As candidaturas de demonstração usam um resumo profissional e excluem o conjunto de dados pessoais do perfil.
 
+O formulário formata automaticamente os telefones brasileiros com DDD e traço. A API recebe o número sem a pontuação, com o sinal `+` quando houver código internacional. O CPF é conferido pelos 11 dígitos, pela ausência de sequências repetidas e pelos dígitos verificadores no formulário e na API. A confirmação de existência cadastral depende de acesso à [API Consulta CPF do Serpro](https://www.gov.br/pt-br/servicos/obter-solucao-de-consulta-de-dados-de-cadastro-de-pessoa-fisica-cpf).
+
 ### Empresa
 
 O perfil guarda razão social, nome fantasia, CNPJ com 14 dígitos, e-mail corporativo, cidade, UF, segmento e descrição. O e-mail corporativo pode ser diferente do endereço usado para entrar.

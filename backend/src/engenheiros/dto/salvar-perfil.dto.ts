@@ -49,8 +49,10 @@ export class DadosPessoaisDto {
   @Matches(/^(?:\d{10,11}|\+\d{10,15})$/)
   telefone!: string;
 
-  @Matches(/^\d{11}$/)
-  @IsTaxId('pt-BR')
+  @Matches(/^\d{11}$/, { message: 'Informe os 11 dígitos do CPF.' })
+  @IsTaxId('pt-BR', {
+    message: 'CPF inválido. Confira os dígitos e tente novamente.',
+  })
   cpf!: string;
 
   @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)

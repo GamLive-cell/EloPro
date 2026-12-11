@@ -68,12 +68,38 @@ export type SavedLanguage = string|ProfileLanguage;
 export const describeLanguage=(entry:SavedLanguage)=>typeof entry==='string'?entry:`${entry.name} (${entry.level})`;
 export const behavioralSkills = ['Comunicação', 'Trabalho em equipe', 'Resolução de problemas', 'Organização', 'Gestão do tempo', 'Liderança', 'Pensamento crítico', 'Atenção a detalhes'];
 
+export function normalizePhone(value:string):string {
+  const number=value.replace(/\D/g,'');
+  return value.trimStart().startsWith('+')?'+'+number:number;
+}
+
+export function formatPhone(value:string):string {
+  const number=normalizePhone(value);
+  const country=number.startsWith('+55')?'+55':'';
+  if(!country&&number.startsWith('+'))return number;
+
+  const national=number.slice(country.length);
+  if(!national)return country;
+  const area=national.length===1?'('+national:'('+national.slice(0,2)+')';
+  const local=national.slice(2);
+  const prefixLength=local.startsWith('9')||local.length>8?5:4;
+  const suffix=local.slice(prefixLength);
+  const formatted=local?area+' '+local.slice(0,prefixLength)+(suffix?'-'+suffix:''):area;
+  return country?country+' '+formatted:formatted;
+}
+
 export function formatCpf(value:string):string {
   return value.replace(/\D/g,'').slice(0,11)
     .replace(/^(\d{3})(\d)/,'$1.$2').replace(/^(\d{3}\.\d{3})(\d)/,'$1.$2').replace(/(\.\d{3})(\d)/,'$1-$2');
 }
 
-export function validCpf(value:string):boolean {
+export function cpfError(value:string):string {
+  const number=value.replace(/\D/g,'');
+  if(number.length!==11)return 'Informe os 11 dígitos do CPF.';
+  return validCpf(number)?'':'CPF inválido. Confira os dígitos e tente novamente.';
+}
+
+function validCpf(value:string):boolean {
   if(!/^\d{11}$/.test(value)||/^(\d)\1{10}$/.test(value))return false;
   for(const size of [9,10]){
     const sum=Array.from(value.slice(0,size), (digit,index)=>Number(digit)*(size+1-index)).reduce((a,b)=>a+b,0);

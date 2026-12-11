@@ -253,6 +253,19 @@ describe('Contas e login (e2e)', () => {
         dadosPessoais: { ...completo.dadosPessoais, nascimento: '1997-02-30' },
       })
       .expect(400);
+    for (const cpf of ['52998224726', '11111111111']) {
+      const invalido = await titular
+        .put('/engenheiros/me')
+        .send({
+          ...completo,
+          dadosPessoais: { ...completo.dadosPessoais, cpf },
+        })
+        .expect(400);
+      expect(invalido.body.message).toContain(
+        'dadosPessoais.CPF inválido. Confira os dígitos e tente novamente.',
+      );
+    }
+
     await outro.put('/engenheiros/me').send(completo).expect(409);
     await outro.get('/engenheiros/me').expect(200, { perfil: null });
 
