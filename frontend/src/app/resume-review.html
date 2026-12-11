@@ -1,0 +1,47 @@
+<div class="resume-review">
+  <div class="review-heading">
+    <span class="review-icon" aria-hidden="true">✦</span>
+    <h3>Análise do currículo</h3>
+  </div>
+
+  @switch (state()) {
+    @case ('reading') {
+      <p class="review-progress" role="status"><span aria-hidden="true"></span>Lendo o currículo no navegador…</p>
+    }
+    @case ('ready') {
+      @if (suggestions().length) {
+        <p role="status">Revise os dados encontrados e marque o que você quer usar no perfil.</p>
+        @if (replaces()) {
+          <p>Os campos já preenchidos só mudam se você os marcar.</p>
+        }
+        <fieldset>
+          <legend class="review-visually-hidden">Dados encontrados no currículo</legend>
+          @for (item of suggestions(); track item.label) {
+            <label class="review-choice">
+              <input type="checkbox" [checked]="selected().has(item.label)" [disabled]="disabled()"
+                (change)="select(item.label, $any($event.target).checked)">
+              <span><strong>{{item.label}}</strong><span>{{item.value}}</span></span>
+              @if (existingValue(item)) { <small>Já preenchido</small> }
+            </label>
+          }
+        </fieldset>
+        <button type="button" class="review-button" [disabled]="disabled() || !selected().size" (click)="apply()">Usar dados selecionados</button>
+      } @else {
+        <p role="status">A leitura não encontrou dados para sugerir. Você pode preencher o perfil e salvar com o currículo anexado.</p>
+      }
+      @if (incomplete()) {
+        <p>A leitura foi parcial. Confira os demais dados no currículo.</p>
+      }
+    }
+    @case ('applied') {
+      <p role="status">Os dados selecionados foram preenchidos no formulário. Salve o perfil para confirmar.</p>
+    }
+    @case ('failed') {
+      <p role="status">O navegador não conseguiu ler este arquivo. Você pode tentar novamente e manter o currículo anexado.</p>
+      <button type="button" class="review-button" [disabled]="disabled()" (click)="analyze()">Tentar novamente</button>
+    }
+    @case ('unsupported') {
+      <p role="status">Este formato pode ser anexado. Para preencher o perfil a partir do arquivo, a leitura aceita PDF, DOCX, ODT, TXT e imagens compatíveis com seu navegador.</p>
+    }
+  }
+</div>

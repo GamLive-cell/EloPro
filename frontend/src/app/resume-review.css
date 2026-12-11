@@ -1,0 +1,23 @@
+:host { display: block; }
+.resume-review { margin-block: 14px 3px; padding: 13px; border: 1px solid #dbe7ec; border-radius: 10px; background: #f5f9fc; color: #192a36; }
+.review-heading { display: flex; align-items: center; gap: 8px; }
+.review-heading h3 { margin: 0; font-size: 14px; line-height: 1.4; }
+.review-icon { width: 26px; height: 26px; display: grid; place-items: center; flex: none; border-radius: 8px; background: #e5edf9; color: #215cc4; }
+p { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: #465c6d; }
+fieldset { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; border: 0; min-inline-size: 0; }
+.review-choice { display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 7px 8px; border: 1px solid #dce6ec; border-radius: 7px; background: #fff; cursor: pointer; font-size: 13px; }
+.review-choice:has(input:checked) { border-color: #a9c6f0; }
+.review-choice:focus-within { outline: 2px solid #2462cc; outline-offset: 1px; }
+.review-choice input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: #215cc4; }
+.review-choice > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.review-choice > span > span, .review-choice small { color: #465c6d; }
+.review-choice small { flex: none; align-self: start; margin-left: auto; font-size: 10px; }
+.review-button { max-width: 100%; padding: 9px 12px; min-height: 38px; margin-top: 10px; border: 1px solid #215cc4; border-radius: 7px; background: #215cc4; color: #fff; font-weight: 700; cursor: pointer; transition: background .16s, box-shadow .16s; }
+.review-button:hover:enabled { background: #16469f; box-shadow: 0 3px 9px #1b45a133; }
+.review-button:focus-visible { outline: 2px solid #215cc4; outline-offset: 2px; }
+.review-button:disabled { opacity: .48; cursor: default; }
+.review-progress { display: flex; align-items: center; gap: 8px; }
+.review-progress > span { width: 14px; height: 14px; border: 2px solid #bccfea; border-top-color: #215cc4; border-radius: 50%; animation: review-spin .8s linear infinite; }
+.review-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@keyframes review-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .review-progress > span { animation: none; } .review-button { transition: none; } }

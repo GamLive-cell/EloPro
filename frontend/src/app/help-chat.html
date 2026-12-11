@@ -1,0 +1,50 @@
+<div class="help-dock" [class.keyboard-open]="keyboardInset() > 80"
+  [style.--help-keyboard.px]="keyboardInset()" [style.--help-viewport.px]="visualHeight()">
+  @if (opened()) {
+    <section class="help-panel" id="elopro-help" role="dialog" aria-labelledby="elopro-help-title">
+      <header class="help-header">
+        <span class="help-brand" aria-hidden="true"><img src="assets/elopro-icone-oficial.svg" alt="" width="24" height="24"></span>
+        <div>
+          <h2 id="elopro-help-title">Ajuda do EloPro</h2>
+          <p>Assistente do site</p>
+        </div>
+        <button #closeButton class="close-help" type="button" aria-label="Fechar chat de ajuda" (click)="close()">×</button>
+      </header>
+
+      <div class="help-history" #history role="log" aria-label="Conversa de ajuda" aria-live="polite" aria-relevant="additions" tabindex="0">
+        @for (message of messages(); track $index) {
+          @if (message.author === 'visitor') {
+            <div class="message visitor"><span class="sr-only">Você</span><p>{{ message.text }}</p></div>
+          } @else {
+            <div class="message reply">
+              <span class="sr-only">Ajuda do EloPro</span><p>{{ message.reply.answer }}</p>
+              @if (message.reply.link; as link) {
+                <a [routerLink]="link.path" [fragment]="link.fragment" (click)="close(false)">{{ link.label }} <span aria-hidden="true">→</span></a>
+              }
+            </div>
+          }
+        }
+        @if (messages().length === 1) {
+          <ul class="help-suggestions" aria-label="Perguntas sugeridas">
+            @for (topic of suggestions(); track topic.question) {
+              <li><button type="button" (click)="choose(topic)">{{ topic.question }}</button></li>
+            }
+          </ul>
+        }
+      </div>
+
+      <form class="help-composer" (submit)="send($event)">
+        <label class="sr-only" for="elopro-help-question">Sua pergunta sobre o EloPro</label>
+        <input #composer id="elopro-help-question" type="text" placeholder="Escreva sua pergunta" maxlength="300"
+          autocomplete="off" enterkeyhint="send" [value]="draft()" (input)="draft.set(composer.value)">
+        <button type="submit" [attr.aria-disabled]="!draft().trim() ? 'true' : null">Enviar</button>
+      </form>
+    </section>
+  }
+
+  <button #launcher class="help-launcher" type="button" [attr.aria-expanded]="opened()"
+    [attr.aria-controls]="opened() ? 'elopro-help' : null" [attr.aria-label]="opened() ? 'Recolher chat de ajuda' : 'Abrir chat de ajuda do EloPro'"
+    (click)="toggle()">
+    <span class="help-symbol" aria-hidden="true">{{ opened() ? '−' : '?' }}</span><span class="help-caption" aria-hidden="true">Ajuda</span>
+  </button>
+</div>

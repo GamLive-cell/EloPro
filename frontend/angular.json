@@ -1,0 +1,53 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "elopro": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "prefix": "elo",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/main.ts",
+            "index": "src/index.html",
+            "tsConfig": "tsconfig.app.json",
+            "allowedCommonJsDependencies": ["tesseract.js", "regenerator-runtime"],
+            "assets": [
+              { "glob": "**/*", "input": "public" },
+              { "glob": "pdf.worker.min.mjs", "input": "node_modules/pdfjs-dist/build", "output": "assets/leitura/pdf" },
+              { "glob": "LICENSE", "input": "node_modules/pdfjs-dist", "output": "assets/leitura/pdf" },
+              { "glob": "*", "input": "node_modules/pdfjs-dist/standard_fonts", "output": "assets/leitura/pdf/fonts" },
+              { "glob": "*", "input": "node_modules/pdfjs-dist/cmaps", "output": "assets/leitura/pdf/cmaps" },
+              { "glob": "*", "input": "node_modules/pdfjs-dist/iccs", "output": "assets/leitura/pdf/iccs" },
+              { "glob": "*", "input": "node_modules/pdfjs-dist/wasm", "output": "assets/leitura/pdf/wasm" },
+              { "glob": "worker.min.js*", "input": "node_modules/tesseract.js/dist", "output": "assets/leitura/ocr" },
+              { "glob": "*-lstm.wasm*", "input": "node_modules/tesseract.js-core", "output": "assets/leitura/ocr/core" },
+              { "glob": "LICENSE", "input": "node_modules/tesseract.js-core", "output": "assets/leitura/ocr/core" },
+              { "glob": "por.traineddata.gz", "input": "node_modules/@tesseract.js-data/por/4.0.0_best_int", "output": "assets/leitura/ocr/lang" },
+              { "glob": "eng.traineddata.gz", "input": "node_modules/@tesseract.js-data/eng/4.0.0_best_int", "output": "assets/leitura/ocr/lang" }
+            ],
+            "styles": ["src/styles.css"]
+          },
+          "configurations": {
+            "production": {"outputHashing": "all"},
+            "development": {"optimization": false, "sourceMap": true, "preserveSymlinks": true}
+          },
+          "defaultConfiguration": "production"
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "proxyConfig": "proxy.conf.json" },
+          "configurations": {
+            "production": { "buildTarget": "elopro:build:production" },
+            "development": { "buildTarget": "elopro:build:development" }
+          },
+          "defaultConfiguration": "development"
+        }
+      }
+    }
+  }
+}

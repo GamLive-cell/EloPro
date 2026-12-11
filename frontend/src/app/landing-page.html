@@ -1,0 +1,127 @@
+<header class="public-header">
+  <div class="public-width header-inner">
+    <a class="public-brand" routerLink="/" aria-label="EloPro, página inicial"><elo-brand /></a>
+    <nav aria-label="Navegação principal">
+      <a href="#vagas">Vagas</a>
+      <a href="#como-funciona">Como funciona</a>
+      <a href="#perguntas-frequentes">Perguntas frequentes</a>
+      <a href="#para-empresas">Para empresas</a>
+    </nav>
+    <a class="login" routerLink="/entrar">Entrar <span aria-hidden="true">↗</span></a>
+  </div>
+</header>
+
+<main>
+  <section class="hero public-width" aria-labelledby="public-title">
+    <div class="hero-copy">
+      <h1 id="public-title">Engenharia elétrica<br class="title-break"> na indústria.</h1>
+      <p>Encontre vagas em manutenção, automação e sistemas de energia. Confira o local, a faixa salarial e os requisitos de cada vaga.</p>
+      <form class="public-search" (submit)="search($event)">
+        <div class="search-term">
+          <label for="public-query">Cargo, empresa ou cidade</label>
+          <input id="public-query" type="search" placeholder="Ex. eletricista, Chapecó" [value]="term()" (input)="term.set($any($event.target).value)">
+        </div>
+        <div>
+          <label for="public-state">Estado</label>
+          <select id="public-state" [value]="state()" (change)="state.set($any($event.target).value)">
+            <option value="">Todos</option>
+            @for (uf of states(); track uf) {<option [value]="uf">{{uf}}</option>}
+          </select>
+        </div>
+        <button class="public-button primary" type="submit">Buscar vagas <span aria-hidden="true">→</span></button>
+      </form>
+      <a class="text-link profile-link" routerLink="/cadastro/engenheiro">Criar meu perfil <span aria-hidden="true">↗</span></a>
+    </div>
+    <img class="hero-photo" src="assets/engenharia-em-campo.jpg" width="1536" height="1024" fetchpriority="high"
+      alt="Profissional de capacete conferindo uma ficha diante de painéis elétricos industriais.">
+  </section>
+
+  <div class="specialty-band">
+    <div class="public-width specialty-inner">
+      <h2>Áreas de atuação</h2>
+      <div class="specialty-links">
+        @for (specialty of specialties; track specialty.name) {
+          <button type="button" [attr.aria-pressed]="activeArea()===specialty.name" (click)="browseArea(specialty.name)">{{specialty.name}} <span aria-hidden="true">↘</span></button>
+        }
+      </div>
+    </div>
+  </div>
+
+  <section class="public-width vacancies" aria-labelledby="vagas">
+    <div class="section-heading">
+      <div>
+        <h2 id="vagas" #results tabindex="-1">Vagas</h2>
+        <p role="status">{{jobs().length}} {{jobs().length===1?'vaga':'vagas'}} na demonstração{{activeArea()?' · '+activeArea():''}}</p>
+      </div>
+      @if (hasFilters()) {<button class="text-link clear-search" type="button" (click)="browseArea('')">Limpar busca</button>}
+    </div>
+    <div class="vacancy-list">
+      @for (job of jobs(); track job.id) {
+        <details class="vacancy">
+          <summary>
+            <span class="vacancy-name"><strong>{{job.title}}</strong><span>{{job.company}} · {{job.context}}</span></span>
+            <span class="vacancy-place"><strong>{{job.city}}, {{job.state}}</strong><span>{{job.mode}} · {{job.level}}</span></span>
+            <span class="vacancy-pay">{{salaryRange(job)}}@if (job.salaryMin!==undefined || job.salaryMax!==undefined) {<small> / mês</small>}</span>
+            <span class="vacancy-action">Ver vaga <span class="vacancy-arrow" aria-hidden="true">↘</span></span>
+          </summary>
+          <div class="vacancy-detail">
+            <div>
+              <h3>O trabalho</h3>
+              <p>{{job.description}}</p>
+              <h4>Responsabilidades</h4>
+              <p class="job-duties">{{job.duties}}</p>
+            </div>
+            <div>
+              <h3>Requisitos</h3>
+              <ul>
+                <li>{{job.education}} · nível {{job.level.toLowerCase()}}</li>
+                <li>{{job.min}} {{job.min===1?'mês':'meses'}} de experiência industrial, no mínimo</li>
+                @if (job.certifications.length) {<li>{{job.certifications.join(', ')}}</li>}
+              </ul>
+              @if (job.skills.length) {<p><strong>Desejável</strong> {{job.skills.join(', ')}}</p>}
+              <a class="public-button primary" routerLink="/cadastro/engenheiro" [queryParams]="{vaga:job.id}">Criar perfil para se candidatar <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+        </details>
+      } @empty {
+        <p class="no-vacancies">Nenhuma vaga corresponde à busca. Tente outra palavra ou escolha todos os estados.</p>
+      }
+    </div>
+  </section>
+
+  <section id="como-funciona" class="practice">
+    <div class="public-width practice-inner">
+      <div>
+        <h2>Da busca à candidatura</h2>
+        <a class="text-link" routerLink="/cadastro/engenheiro">Criar perfil <span aria-hidden="true">↗</span></a>
+      </div>
+      <dl>
+        <div><dt>Conheça a vaga</dt><dd>Leia as atividades e confira local, modalidade de trabalho e requisitos.</dd></div>
+        <div><dt>Compare com seu perfil</dt><dd>O EloPro Match mostra os requisitos atendidos e indica o que falta, como experiência mínima ou NR-10.</dd></div>
+        <div><dt>Envie e acompanhe</dt><dd>Candidate-se com o perfil do site. Você também pode anexar um currículo e acompanhar o status da seleção.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section id="perguntas-frequentes" class="public-width faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Perguntas frequentes</h2>
+    <div class="faq-items">
+      @for (item of faq; track item.question) {
+        <details><summary>{{ item.question }}</summary><p>{{ item.answer }}</p></details>
+      }
+    </div>
+  </section>
+
+  <section class="employer" id="para-empresas">
+    <div class="public-width employer-inner">
+      <div><h2>Recrute para a sua operação</h2><p>Publique vagas, indique as certificações exigidas e veja na triagem quais requisitos cada pessoa candidata atende.</p></div>
+      <a class="public-button light" routerLink="/cadastro/empresa">Criar perfil de empresa <span aria-hidden="true">↗</span></a>
+    </div>
+  </section>
+</main>
+
+<footer class="public-width public-footer">
+  <div class="footer-brand"><elo-brand /></div>
+  <p>Projeto integrador SENAI / Autonomia e Renda Petrobras<br>A demanda SAGA SENAI 14172, cadastrada pela MBRF S.A., motivou este projeto.</p>
+  <a class="text-link" routerLink="/entrar">Entrar <span aria-hidden="true">↗</span></a>
+</footer>

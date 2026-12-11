@@ -1,0 +1,26 @@
+:host { display: block; min-height: 100dvh; }
+.verify-top { display: flex; align-items: center; min-height: 64px; padding-inline: clamp(17px, 4vw, 48px); background: var(--deep); }
+.verify-brand { width: 126px; }
+.verify-main { display: grid; justify-items: center; padding: clamp(24px, 6vw, 78px) 14px 88px; }
+.verify-card { width: min(100%, 490px); padding: clamp(17px, 5vw, 32px); border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 8px 24px #0b24480d; }
+.verify-back { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; margin: -6px 0 9px; color: var(--action); font-size: 14px; font-weight: 680; text-decoration: none; }
+.verify-back:hover { text-decoration: underline; }
+.verify-icon { display: grid; place-items: center; width: 45px; height: 45px; margin: 0 0 12px; border-radius: 9px; color: var(--action); background: var(--tint); font-size: 23px; }
+h1 { margin: 0; color: var(--deep); font-size: clamp(25px, 5vw, 34px); letter-spacing: -.035em; line-height: 1.15; }
+p { margin: 11px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+p strong { color: var(--deep); }
+.demo-note { font-size: 13px; }
+.test-code { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px 12px; margin: 16px 0; padding: 10px 13px; border: 1px solid #c6d8ef; border-radius: 8px; color: var(--deep); background: #f1f6fe; }
+.test-code strong, .test-code span { display: block; font-size: 13px; }
+.test-code span { margin-top: 3px; color: var(--muted); }
+.test-code output { font-size: 22px; font-weight: 730; letter-spacing: .09em; font-variant-numeric: tabular-nums; }
+label { display: block; margin-bottom: 7px; color: var(--deep); font-size: 14px; font-weight: 700; }
+input { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); font-size: 16px; letter-spacing: .1em; }
+input[aria-invalid="true"] { border-color: var(--error); }
+.code-error { margin: 6px 0 0; color: var(--error); }
+.verify-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.primary, .secondary { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 13px; padding: 0 13px; border: 1px solid transparent; border-radius: 7px; font-size: 14px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.primary { background: var(--action); color: #fff; }
+.primary:hover { background: #1641b2; }
+.secondary { color: var(--action); border-color: var(--border); background: #fff; }
+.secondary:hover { background: var(--tint); }

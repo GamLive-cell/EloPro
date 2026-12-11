@@ -1,0 +1,99 @@
+<div class="overview-shell">
+  <elo-desktop-navigation class="overview-desktop-rail" [role]="isCompany?'company':'engineer'" [active]="isCompany?'c-dashboard':'e-dashboard'" [fitViewport]="true" />
+  <elo-mobile-navigation [role]="isCompany?'company':'engineer'" (choose)="openTab($event)" />
+
+  <div class="overview-main">
+    <header class="overview-top">
+      <a class="top-brand" routerLink="/" aria-label="EloPro, página inicial"><elo-brand [inverse]="true" /></a>
+      <span class="top-label">{{isCompany?'Área da empresa':'Área do engenheiro'}}</span>
+      <span class="top-demo">Dados de demonstração</span>
+    </header>
+    <main class="overview-content" aria-labelledby="overview-title" eloTabSwipe (tabSwipe)="openTab($event)">
+      <header class="overview-title">
+        @if (isCompany) {
+          <div><p class="overview-company">{{store.company().brand}}</p><h1 id="overview-title">Visão geral</h1></div>
+          <a class="overview-button" routerLink="/empresa/vagas/nova">Publicar vaga <span aria-hidden="true">↗</span></a>
+        } @else {
+          <div><h1 id="overview-title">{{greeting()}}</h1></div>
+          <a class="overview-button" routerLink="/engenheiro/oportunidades">Buscar vagas <span aria-hidden="true">↗</span></a>
+        }
+      </header>
+
+      <dl class="totals" [class.company-totals]="isCompany" [attr.aria-label]="isCompany?'Resumo do recrutamento':'Resumo das candidaturas'">
+        @for (item of isCompany?companyTotals():applicationTotals(); track item.label) {
+          <div><dt>{{item.label}}</dt><dd>{{item.value}}</dd></div>
+        }
+      </dl>
+
+      <div class="overview-columns">
+        @if (isCompany) {
+          <section class="overview-panel" aria-labelledby="recent-jobs-title">
+            <header class="panel-heading"><h2 id="recent-jobs-title">Vagas recentes</h2><a routerLink="/empresa/vagas">Gerenciar vagas <span aria-hidden="true">→</span></a></header>
+            <ul class="overview-list">
+              @for (row of companyJobs().slice(0,4); track row.job.id) {
+                <li>
+                  <a class="row-main" [routerLink]="['/empresa/vagas',row.job.id]"><strong>{{row.job.title}}</strong><small>{{row.job.context}} · {{row.job.city}}, {{row.job.state}}</small></a>
+                  <span class="list-state" [class.state-closed]="!row.job.open">{{row.job.open?'Aberta':'Encerrada'}}</span>
+                  <a class="row-action" [routerLink]="row.job.open?['/empresa/vagas',row.job.id,'triagem']:['/empresa/vagas',row.job.id]">{{row.job.open?'Triagem':'Ver vaga'}} <span aria-hidden="true">→</span></a>
+                </li>
+              } @empty {
+                <li class="empty-row">As vagas que você publicar aparecem aqui.</li>
+              }
+            </ul>
+          </section>
+          <aside class="overview-rail" aria-label="Atalhos de recrutamento">
+            <section class="rail-panel" aria-labelledby="review-title">
+              <h2 id="review-title">Candidaturas em revisão</h2>
+              @for (row of needsReview().slice(0,3); track row.job.id) {
+                <a class="rail-row" [routerLink]="['/empresa/vagas',row.job.id,'triagem']">
+                  <span><strong>{{row.job.context}}</strong><small>{{row.count}} {{row.count===1?'candidatura':'candidaturas'}}</small></span><span aria-hidden="true">→</span>
+                </a>
+              } @empty {<p>Você está em dia com a triagem.</p>}
+            </section>
+            <section class="rail-panel rail-accent">
+              <h2>Perfil da empresa</h2><p>{{store.company().sector}} · {{store.company().city}}, {{store.company().state}}</p>
+              <a class="rail-link" routerLink="/empresa/perfil">Editar perfil <span aria-hidden="true">→</span></a>
+            </section>
+          </aside>
+        } @else {
+          <section class="overview-panel" aria-labelledby="recent-applications-title">
+            <header class="panel-heading"><h2 id="recent-applications-title">Últimas candidaturas</h2><a routerLink="/engenheiro/candidaturas">Ver histórico <span aria-hidden="true">→</span></a></header>
+            <ul class="overview-list applicant-list">
+              @for (row of applications().slice(0,4); track row.job.id+':'+row.application.candidateKey) {
+                <li>
+                  <span class="row-main"><strong>{{row.job.title}}</strong><small>{{row.job.company}} · {{dateLabel(row.application.date)}}</small></span>
+                  <span class="list-state" [class.state-closed]="row.application.status==='Processo encerrado'" [class.state-interview]="row.application.status==='Selecionada para entrevista'">{{row.application.status}}</span>
+                </li>
+              } @empty {
+                <li class="empty-row">{{profilePending()?'Complete seu perfil para começar a se candidatar.':'Suas candidaturas enviadas aparecem aqui.'}}</li>
+              }
+            </ul>
+          </section>
+          <aside class="overview-rail" aria-label="Perfil e oportunidades">
+            <section class="rail-panel" aria-labelledby="overview-profile-title">
+              <h2 id="overview-profile-title">Meu perfil</h2>
+              @if (!profilePending()) {
+                <div class="person">
+                  <span class="avatar" aria-hidden="true">
+                    @if (store.engineer().photo; as photo) {<img [src]="photo" alt="" width="44" height="44">}
+                    @else {<span>{{initials(store.engineer().name)}}</span>}
+                  </span>
+                  <span><strong>{{store.engineer().name}}</strong><small>{{store.engineer().level}} · {{store.engineer().city}}, {{store.engineer().state}}</small></span>
+                </div>
+              }
+              <a class="rail-link" routerLink="/engenheiro/perfil">{{profilePending()?'Completar perfil':'Editar perfil'}} <span aria-hidden="true">→</span></a>
+            </section>
+            @if (featuredJob(); as job) {
+              <section class="rail-panel rail-accent">
+                <h2>Oportunidade para explorar</h2>
+                <p class="featured-name">{{job.title}}</p><p>{{job.city}}, {{job.state}} · {{job.mode}}</p>
+                <p class="featured-pay">{{salaryRange(job)}}</p>
+                <a class="rail-link" [routerLink]="['/engenheiro/oportunidades',job.id]">Ver vaga <span aria-hidden="true">→</span></a>
+              </section>
+            }
+          </aside>
+        }
+      </div>
+    </main>
+  </div>
+</div>

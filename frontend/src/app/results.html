@@ -1,0 +1,134 @@
+<div class="result-panel" [class.opportunities]="type()==='opportunities'" [class.job-manager]="type()==='jobs'" [class.screening]="type()==='candidates'">
+  @if (type()==='applications') { <h2>Histórico de candidaturas</h2> }
+  @if (empty()) {
+    <div class="empty">
+      <strong>{{type()==='candidates'?'Nenhuma candidatura encontrada':type()==='applications'?'Nenhuma candidatura registrada':'Nenhuma vaga encontrada'}}</strong>
+      <p>{{type()==='applications'?'Suas candidaturas enviadas aparecerão aqui.':'Revise os filtros ou tente outro termo de busca.'}}</p>
+    </div>
+  } @else {
+    <div class="scroll-table">
+      @switch(type()) {
+        @case('opportunities'){
+          <table class="opportunities-table">
+            <caption class="sr-only">Oportunidades de engenharia elétrica</caption>
+            <colgroup><col class="job-title"><col class="job-level"><col class="job-cert"><col class="job-score"><col class="job-action"></colgroup>
+            <thead><tr><th scope="col">Vaga e empresa</th><th scope="col">Nível e salário</th><th scope="col">Certificações exigidas</th><th scope="col">Match e publicação</th><th scope="col" class="sr-only">Detalhes</th></tr></thead>
+            <tbody>
+              @for (row of jobs(); track row.job.id) {
+                <tr>
+                  <td>
+                    <div class="job-name"><span class="initials" aria-hidden="true">{{initials(row.job.company).replace('I','') || initials(row.job.company)}}</span>
+                      <div><strong>{{row.job.title}}</strong>
+                        <p>{{row.job.company}} · {{row.job.context}}</p>
+                        <p class="local"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0z M14 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>{{row.job.city}}, {{row.job.state}} · {{row.job.mode}}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td><span class="badge">{{row.job.level}}</span><p class="strong">{{salaryRange(row.job)}}</p></td>
+                  <td><div class="certs">@for(cert of row.job.certifications;track cert){<span class="badge blue">{{cert}}</span>}</div><p>{{row.job.min}} meses de experiência</p></td>
+                  <td><ng-container [ngTemplateOutlet]="scoreBadge" [ngTemplateOutletContext]="{ $implicit:row.score }" /><p>{{dateLabel(row.job.published)}}</p></td>
+                  <td class="action"><button type="button" class="outline arrow" (click)="activate.emit({action:'view-opportunity',id:row.job.id})">Ver detalhes<span aria-hidden="true">→</span></button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+        @case('jobs'){
+          <table class="managed-table">
+            <caption class="sr-only">Vagas da empresa</caption>
+            <colgroup><col style="width:35.55%"><col style="width:13.45%"><col style="width:15.2%"><col style="width:12.7%"><col></colgroup>
+            <thead><tr><th scope="col">Vaga</th><th scope="col">Situação</th><th scope="col">Publicação</th><th scope="col">Candidaturas</th><th scope="col">Ações</th></tr></thead>
+            <tbody>
+              @for (row of jobs(); track row.job.id){
+                <tr>
+                  <td><strong>{{row.job.title}}</strong><p>{{row.job.context}} · {{row.job.city}}, {{row.job.state}}</p></td>
+                  <td><span class="badge" [class.mint]="row.job.open">{{row.job.open?'Aberta':'Encerrada'}}</span></td>
+                  <td>{{dateLabel(row.job.published)}}</td><td class="strong">{{row.applications??0}}</td>
+                  <td><div class="actions">
+                    <button type="button" class="text-button" (click)="activate.emit({action:'view-job',id:row.job.id})">Ver</button>
+                    @if (row.job.open) {
+                      <button type="button" class="outline" (click)="activate.emit({action:'edit-job',id:row.job.id})">Editar</button>
+                      <button type="button" class="outline" (click)="activate.emit({action:'screen-job',id:row.job.id})">Triagem</button>
+                    }
+                  </div></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+        @case('applications'){
+          <table class="applications-table">
+            <caption class="sr-only">Histórico de candidaturas</caption>
+            <colgroup><col style="width:36.7%"><col style="width:15.1%"><col style="width:13.9%"><col style="width:24%"><col></colgroup>
+            <thead><tr><th scope="col">Oportunidade</th><th scope="col">Localidade</th><th scope="col">Envio</th><th scope="col">Situação</th><th scope="col" class="sr-only">Ações</th></tr></thead>
+            <tbody>
+              @for(row of applications();track row.job.id+':'+row.application.candidateKey){
+                <tr>
+                  <td><strong>{{row.job.title}}</strong><p>{{row.job.company}}</p></td>
+                  <td>{{row.job.city}}, {{row.job.state}}</td><td>{{dateLabel(row.application.date)}}</td>
+                  <td><span class="badge long" [class]="statuses[row.application.status]">{{row.application.status}}</span></td>
+                  <td>
+                    <div class="application-actions">
+                      @if(conversations.available(row.application)){
+                        <a class="history-messages" [routerLink]="['/engenheiro/candidaturas',row.job.id,row.application.candidateKey,'mensagens']">Mensagens <span aria-hidden="true">→</span></a>
+                      }
+                      @if(row.job.open){<button type="button" class="text-button" (click)="activate.emit({action:'view-opportunity',id:row.job.id})">Ver vaga <span aria-hidden="true">→</span></button>}
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
+        @case('candidates'){
+          @if(vacancy(); as j){
+            <table class="candidates-table">
+              <caption class="sr-only">Triagem para {{j.title}}</caption>
+              <colgroup><col style="width:18.7%"><col style="width:9.95%"><col style="width:11.4%"><col style="width:10.7%"><col style="width:14.6%"><col style="width:9.4%"><col style="width:16.4%"><col></colgroup>
+              <thead><tr><th scope="col">Profissional</th><th scope="col">Nível / exp.</th><th scope="col">Certificações</th><th scope="col">Pretensão</th><th scope="col">Local e mudança</th><th scope="col">EloPro Match</th><th scope="col">Obrigatórios</th><th scope="col" class="sr-only">Detalhes</th></tr></thead>
+              <tbody>
+                @for(row of people();track row.person.key){
+                  @let person=row.person;
+                  @let evidence=match(j,person,row.score);
+                  <tr>
+                    <td><div class="person"><span class="initials" aria-hidden="true">{{initials(person.name)}}</span><div><strong>{{person.name}}</strong><p>{{person.education}}</p></div></div></td>
+                    <td><strong>{{person.level}}</strong><p>{{person.months}} meses</p></td>
+                    <td><div class="certs">@for(cert of person.certifications;track cert){<span class="badge blue">{{cert}}</span>}@empty{<span>Não informado</span>}</div></td>
+                    <td><strong>{{money(person.salary)}}</strong><p [class.warn-text]="evidence.salary==='Acima da faixa'">{{evidence.salary==='Dentro da faixa'?'Na faixa':evidence.salary}}</p></td>
+                    <td><strong>{{person.city}}, {{person.state}}</strong><p>{{person.canMove?'Aceita mudança':'Sem mudança'}}</p></td>
+                    <td><ng-container [ngTemplateOutlet]="scoreBadge" [ngTemplateOutletContext]="{$implicit:row.score}" /></td>
+                    <td>
+                      @if(evidence.pending.length){
+                        <div class="mandatory warn-text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 21H2L12 3Z M12 9v5m0 2v2"/></svg><div><strong>{{evidence.pending[0].label==='Experiência industrial'?'Experiência mínima':evidence.pending[0].label}}</strong><p>{{evidence.pending.length===1?'Obrigatório pendente':evidence.pending.length+' obrigatórios pendentes'}}</p></div></div>
+                      }@else{
+                        <div class="mandatory good-text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5 11-11"/></svg><div><strong>Atendidos</strong><p>{{row.application.status==='Selecionada para entrevista'?'Entrevista selecionada':'Sem pendência'}}</p></div></div>
+                      }
+                    </td>
+                    <td class="action"><button type="button" class="outline" (click)="activate.emit({action:'view-candidate',id:person.key})">Ver perfil</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      }
+    </div>
+  }
+  @if (type()==='candidates') {
+    <footer><span>Dados autodeclarados. Certificações listadas como informadas pelo profissional.</span></footer>
+  }
+  @if (totalPages()>1 || type()==='candidates' || type()==='opportunities') {
+    <nav class="pagination" aria-label="Paginação">
+      @if (totalPages()>1){
+        <button type="button" (click)="activate.emit({action:'page',page:page()-1})" [disabled]="page()===1">Anterior</button>
+      }
+      <span>Página {{page()}} de {{totalPages()}}</span>
+      @if (totalPages()>1){
+        <button type="button" (click)="activate.emit({action:'page',page:page()+1})" [disabled]="page()===totalPages()">Próxima</button>
+      } @else if (type()==='candidates') {
+        <span class="current-page" aria-hidden="true">{{page()}}</span>
+      }
+    </nav>
+  }
+</div>
+<ng-template #scoreBadge let-score><span class="badge" [class.mint]="score!==undefined">@if(score!==undefined){<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></svg>{{score}}% técnico}@else{Sem dados}</span></ng-template>

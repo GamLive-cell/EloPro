@@ -1,0 +1,47 @@
+<div class="chat-shell">
+  <elo-desktop-navigation class="chat-desktop-nav" [role]="party" [active]="party==='company'?'c-screen':'e-apps'" [jobId]="jobId()" [fitViewport]="true" />
+  <div class="chat-workspace">
+    <header class="chat-top">
+      <a class="chat-mobile-brand" routerLink="/" aria-label="EloPro, página inicial"><elo-brand [inverse]="true" /></a>
+      <strong>Mensagens</strong>
+      <span>Demonstração local</span>
+    </header>
+    <main class="chat-main" aria-labelledby="chat-title">
+      <a class="chat-back" [routerLink]="backLink()"><span aria-hidden="true">←</span> {{party==='engineer'?'Minhas candidaturas':room()?'Voltar ao perfil do candidato':'Gerenciar vagas'}}</a>
+      @if(room(); as conversation){
+        <header class="chat-title-group">
+          <span class="chat-avatar" aria-hidden="true">{{initials(otherName())}}</span>
+          <div><h1 id="chat-title">{{otherName()}}</h1><p>{{conversation.job.title}} · {{conversation.job.context}}</p></div>
+        </header>
+        <section class="chat-panel" aria-label="Conversa da candidatura">
+          <div #history class="chat-history" role="log" aria-label="Histórico de mensagens" aria-live="polite" aria-relevant="additions" tabindex="0">
+            @for(message of conversation.messages; track message.id){
+              <article class="chat-message" [class.own]="message.party===party">
+                <header><strong>{{message.party===party?'Você':otherName()}}</strong><time>{{date(message.timestamp)}}</time></header>
+                <p>{{message.text}}</p>
+              </article>
+            } @empty {
+              <p class="chat-empty">{{party==='company'?'Envie uma mensagem para iniciar a conversa com o candidato.':'A primeira mensagem da empresa aparecerá aqui.'}}</p>
+            }
+          </div>
+          @if(conversation.canSend){
+            <form class="chat-compose" (submit)="send($event)">
+              <label for="chat-message">Mensagem</label>
+              <div class="chat-compose-controls">
+                <textarea id="chat-message" rows="2" [maxLength]="limit" [value]="draft()" placeholder="Digite sua mensagem"
+                  (input)="draft.set($any($event.target).value); error.set('')"></textarea>
+                <button type="submit" [disabled]="!draft().trim()">Enviar mensagem <span aria-hidden="true">→</span></button>
+              </div>
+              @if(error()){<p class="chat-error" role="alert">{{error()}}</p>}
+            </form>
+          } @else {
+            <p class="chat-notice">{{conversation.closed?'Processo encerrado. O histórico da conversa permanece disponível.':'Aguarde a empresa iniciar a conversa para responder.'}}</p>
+          }
+        </section>
+      } @else {
+        <h1 id="chat-title">Conversa indisponível</h1>
+        <p>As mensagens ficam disponíveis após a seleção para entrevista.</p>
+      }
+    </main>
+  </div>
+</div>

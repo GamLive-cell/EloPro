@@ -1,0 +1,608 @@
+@if (scene(); as s) {
+  @if (page()==='login'||mobileSignup()) {
+    <ng-container [ngTemplateOutlet]="accountForm" [ngTemplateOutletContext]="{$implicit:mobileSignup()}" />
+  } @else if (page()==='e-profile') {
+    <ng-container [ngTemplateOutlet]="engineerProfile" />
+  } @else if (!compact()) {
+    <main class="desktop" [style.zoom]="zoom()" [style.background]="s.bg" [attr.aria-label]="title()">
+      <div class="surface" [attr.inert]="isModal()||integration()?'':null">
+        <h1 class="sr-only">{{title()}}</h1>
+        @for (item of s.surface; track $index) {
+          @if (!ownDynamic(item)) { <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:item,mobile:false}" /> }
+        }
+        @if (s.role; as role) {
+          <elo-desktop-navigation class="desktop-side-nav" [role]="role" [active]="activeNav()" [jobId]="jobId()" />
+        }
+        @if (engineerComparison() && matchData(); as m) {
+          <ng-container [ngTemplateOutlet]="comparison" [ngTemplateOutletContext]="{result:m,employer:false,mobile:false}" />
+        }
+        @if (fullProfileComparison() && matchData(); as m) {
+          <ng-container [ngTemplateOutlet]="comparison" [ngTemplateOutletContext]="{result:m,employer:true,mobile:false}" />
+          @if (selectedApplication()?.applicant) {
+            <p class="candidate-requirement-summary" [class.pending]="m.pending.length>0">
+              <span aria-hidden="true">{{m.pending.length?'△':'✓'}}</span>
+              {{m.pending.length?'Obrigatório pendente: '+m.pending[0].label:'Requisitos obrigatórios atendidos'}}
+            </p>
+          }
+        }
+        @if (selectedApplication()?.applicant; as applicant) {
+          @if (fullProfileComparison()) { <ng-container [ngTemplateOutlet]="candidateDetails" [ngTemplateOutletContext]="{$implicit:applicant}" /> }
+        }
+        @if (recruiterConversation(); as application) {
+          <ng-container [ngTemplateOutlet]="recruiterMessageLink" [ngTemplateOutletContext]="{$implicit:application}" />
+        }
+      </div>
+      @if (isModal()) {
+        <div class="backdrop" [class.full]="!s.role"></div>
+        @if (page()==='e-match') {
+          <ng-container [ngTemplateOutlet]="matchDialog" />
+        } @else {
+          <div class="desktop-dialog active-dialog" role="dialog" aria-modal="true" [attr.aria-label]="s.name">
+            @for (item of modalItems(); track $index) { <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:item,mobile:false}" /> }
+            @if (page()==='e-apply' && !store.needsEngineerProfile() && store.engineer().resume; as resume) {
+              <p class="application-attachment">Currículo incluído na candidatura <strong>{{resume.name}}</strong></p>
+            }
+          </div>
+        }
+      }
+    </main>
+  } @else {
+    <main class="compact-layout" [class.compact-app]="s.role" [class.compact-profile]="page()==='c-profile'" [attr.aria-label]="title()"
+      [eloTabSwipe]="!!s.role&&!isModal()&&!integration()&&!busy()" (tabSwipe)="swipeTab($event)">
+      <div [attr.inert]="isModal()||integration()?'':null">
+        <header class="compact-header">
+          <div class="compact-brand"><elo-brand [inverse]="true" /></div>
+          @if (s.role) { <span>Demonstração</span> }
+        </header>
+        <section class="compact-body">
+          <h1>{{page()==='e-opps'?'Oportunidades':title()}}</h1>
+          @if (recruiterConversation(); as application) {
+            <ng-container [ngTemplateOutlet]="recruiterMessageLink" [ngTemplateOutletContext]="{$implicit:application}" />
+          }
+          @if (page()==='e-apps' && candidateConversations().length) {
+            <section class="mobile-conversations" aria-labelledby="mobile-conversations-title">
+              <h2 id="mobile-conversations-title">Mensagens das empresas</h2>
+              @for (row of candidateConversations(); track row.job.id+':'+row.application.candidateKey) {
+                <a [routerLink]="['/engenheiro/candidaturas',row.job.id,row.application.candidateKey,'mensagens']">
+                  <span><strong>{{row.job.company}}</strong><small>{{row.job.title}}</small></span><span aria-hidden="true">→</span>
+                </a>
+              }
+            </section>
+          }
+          @if (page()==='e-opps') {
+            <ng-container [ngTemplateOutlet]="mobileOpportunities" />
+          } @else {
+            @if (roleActions().length) {
+              <div class="compact-actions role-options">
+                @for (a of roleActions(); track $index) { <ng-container [ngTemplateOutlet]="compactAction" [ngTemplateOutletContext]="{$implicit:a}" /> }
+              </div>
+            }
+            @if (job() && (page()==='e-detail'||page()==='c-view'||page()==='c-screen')) {
+              <p>{{job()?.company}} · {{job()?.city}}, {{job()?.state}}</p>
+            } @else if (bodyCopy()[0]; as lead) {
+              <p>{{lead.str}}</p>
+            }
+            @if (formFields().length) {
+              <section class="compact-panel" aria-label="Formulário">
+                @for (item of formFields(); track $index) { <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:item,mobile:true}" /> }
+              </section>
+            }
+            @if (tableType(); as t) {
+              <ng-container [ngTemplateOutlet]="results" [ngTemplateOutletContext]="{type:t}" />
+            } @else if (engineerComparison() && job(); as j) {
+              <p>{{j.description}}</p>
+              @if (matchData(); as m) {<ng-container [ngTemplateOutlet]="comparison" [ngTemplateOutletContext]="{result:m,employer:false,mobile:true}" />}
+            } @else if (fullProfileComparison() && person(); as p) {
+              @if (selectedApplication()?.applicant; as applicant) {
+                <ng-container [ngTemplateOutlet]="candidateDetails" [ngTemplateOutletContext]="{$implicit:applicant}" />
+              } @else {
+                <p>{{p.education}} · {{p.level}} · {{p.months}} meses · {{p.city}}, {{p.state}}</p>
+              }
+              @if (matchData(); as m) {<ng-container [ngTemplateOutlet]="comparison" [ngTemplateOutletContext]="{result:m,employer:true,mobile:true}" />}
+            } @else if (!formFields().length) {
+              <div class="compact-summary">
+                @for (copy of bodyCopy().slice(1); track $index) { <p>{{copy.str}}</p> }
+              </div>
+            }
+            <div class="compact-actions">
+              @for (a of footerActions();track $index){
+                @if (!a.label.startsWith('Ver detalhes /')&&(a.target||a.label==='Entenda o EloPro Match'||a.label==='Candidatar-me')) {
+                  <ng-container [ngTemplateOutlet]="compactAction" [ngTemplateOutletContext]="{$implicit:a}" />
+                }
+              }
+            </div>
+          }
+        </section>
+        @if (s.role; as role) {
+          <elo-mobile-navigation [role]="role" [active]="activeMobileTab()" (choose)="openMobileTab($event)" />
+        }
+      </div>
+    </main>
+    @if (isModal()) {
+      <div class="compact-backdrop">
+        @if (page()==='e-match') {
+          <ng-container [ngTemplateOutlet]="matchDialog" />
+        } @else {
+          <section class="compact-dialog active-dialog" role="dialog" aria-modal="true" [attr.aria-label]="s.name">
+            <h2>{{dialogTitle}}</h2>
+            @for (item of modalItems(); track $index) {
+              @if (item.kind==='text' && !item.hidden && (item.size??0)<22) {<p>{{inkText(item)}}</p>}
+              @if (item.kind==='field') {<ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:item,mobile:true}" />}
+            }
+            @if (page()==='e-apply' && !store.needsEngineerProfile() && store.engineer().resume; as resume) {
+              <p class="application-attachment">Currículo incluído na candidatura <strong>{{resume.name}}</strong></p>
+            }
+            <div class="compact-actions">
+              @for (item of modalItems(); track $index) {
+                @if (item.kind==='button') {<ng-container [ngTemplateOutlet]="compactAction" [ngTemplateOutletContext]="{$implicit:item}" />}
+              }
+            </div>
+          </section>
+        }
+      </div>
+    }
+  }
+  @if (integration()) {
+    <div class="compact-backdrop">
+      <section class="compact-dialog active-dialog" role="dialog" aria-modal="true" aria-labelledby="api-title">
+        <h2 id="api-title">Conexão com o cadastro de engenheiros</h2>
+        <p>O perfil pode ficar no navegador ou ser gravado no NestJS local. A integração utiliza a API de engenheiros da porta 3000.</p>
+        <label class="check mobile"><input type="checkbox" [checked]="store.apiMode()" (change)="store.setApiMode($any($event.target).checked)"> Salvar o perfil pela API local</label>
+        <div class="compact-actions"><button type="button" class="compact-action primary" (click)="closeIntegration()">Concluir</button></div>
+      </section>
+    </div>
+  }
+  @if (error() || (notice()==='perfil-salvo' && (page()==='e-opps'||page()==='e-detail'))) {
+    <div [attr.role]="error()?'alert':'status'" class="toast" [class.error]="error()" [class.app-toast]="compact() && s.role">
+      {{error()||'Perfil profissional salvo.'}}
+    </div>
+  }
+} @else if (scene()===undefined) {
+  <main class="loading" role="alert">Não foi possível carregar esta página. <a href="/">Voltar ao EloPro</a></main>
+} @else {
+  <main class="loading" role="status">Carregando EloPro…</main>
+}
+
+<ng-template #accountForm let-signup>
+  <div class="login-layout" [class.login-compact]="compact()" [style.--login-art-width.px]="loginArtWidth * zoom()">
+    @if (compact()) {
+      <header class="compact-header login-top">
+        <div class="compact-brand"><elo-brand [inverse]="true" /></div>
+        <ng-container [ngTemplateOutlet]="loginHome" />
+      </header>
+    } @else {
+      <aside class="login-art" aria-label="Sobre o EloPro">
+        <div class="login-artwork" [style.width.px]="loginArtWidth" [style.zoom]="zoom()">
+          @for (item of scene()?.surface ?? []; track $index) {
+            @if (item.x !== undefined && item.x < loginArtWidth) {
+              <ng-container [ngTemplateOutlet]="ink" [ngTemplateOutletContext]="{$implicit:item}" />
+            }
+          }
+        </div>
+      </aside>
+    }
+    <main class="login-main" aria-labelledby="login-title">
+      <div class="login-content">
+        @if (!compact()) { <ng-container [ngTemplateOutlet]="loginHome" /> }
+        <h1 id="login-title">{{title()}}</h1>
+        @if (bodyCopy()[0]; as lead) { <p class="login-lead">{{lead.str}}</p> }
+
+        @if (signup) {
+          <nav class="signup-roles" aria-label="Tipo de conta">
+            <a routerLink="/cadastro/engenheiro" [attr.aria-current]="page()==='signup-e'?'page':null">Engenheiro</a>
+            <a routerLink="/cadastro/empresa" [attr.aria-current]="page()==='signup-c'?'page':null">Empresa</a>
+          </nav>
+        }
+
+        <form novalidate (submit)="signup ? submitSignup($event) : submitLogin($event)">
+          <div class="login-fields" [class.signup-fields]="signup">
+            @for (item of formFields(); track item.label) {
+              <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:item,mobile:true}" />
+              @if (!signup&&item.label==='Senha') {
+                <a class="login-text-link login-recovery" routerLink="/recuperar-senha">Esqueci minha senha</a>
+              }
+            }
+          </div>
+          <button class="compact-action primary login-submit" type="submit">{{signup?'Criar minha conta':'Entrar'}}</button>
+        </form>
+
+        @if (signup) {
+          <p class="login-signup">Já tem uma conta? <a class="login-text-link" routerLink="/entrar">Entre</a></p>
+        } @else {
+          <p class="login-signup">Não tem uma conta? <a class="login-text-link" routerLink="/cadastro/engenheiro">Crie sua conta</a></p>
+        }
+      </div>
+    </main>
+  </div>
+</ng-template>
+
+<ng-template #loginHome>
+  <a class="login-home" routerLink="/" aria-label="Voltar ao início"><span aria-hidden="true">←</span> Início</a>
+</ng-template>
+
+<ng-template #compactAction let-a>
+  <button type="button" class="compact-action" [class.primary]="a.art.some(isPrimary)" [disabled]="a.disabled || busy() || (readingPhoto() && a.label==='Salvar e ver oportunidades')" (click)="act(a)">
+    {{a.label}}
+  </button>
+</ng-template>
+
+<ng-template #recruiterMessageLink let-application>
+  <a class="compact-action recruiter-message-link" [routerLink]="['/empresa/vagas',application.jobId,'triagem',application.candidateKey,'mensagens']">
+    {{application.status==='Processo encerrado'?'Ver conversa':'Enviar mensagem'}} <span aria-hidden="true">→</span>
+  </a>
+</ng-template>
+
+<ng-template #engineerProfile>
+  <div class="profile-shell" [class.compact-profile]="compact()" [attr.inert]="integration()?'':null">
+    @if (compact()) {
+      <elo-mobile-navigation role="engineer" [active]="activeMobileTab()" (choose)="openMobileTab($event)" />
+    } @else {
+      <elo-desktop-navigation role="engineer" active="e-profile" [fitViewport]="true" />
+    }
+    <div class="profile-workspace">
+      <header class="profile-top">
+        <a class="profile-mobile-brand" routerLink="/" aria-label="EloPro, página inicial"><elo-brand [inverse]="true" /></a>
+        <span class="profile-desktop-title">Área do engenheiro</span>
+        <span>{{store.apiMode()?'API local · Perfil':'Dados de demonstração'}}</span>
+      </header>
+      <elo-email-banner />
+      <main class="profile-main" aria-labelledby="profile-title" [eloTabSwipe]="!integration()&&!busy()" (tabSwipe)="swipeTab($event)">
+        <div class="profile-heading"><h1 id="profile-title">Meu perfil profissional</h1><p>Campos com <span aria-hidden="true">*</span> são obrigatórios.</p></div>
+        @if (notice()==='complete-perfil') {
+          <p class="profile-intent" role="status">Complete e salve seu perfil para se candidatar.</p>
+        }
+        <form novalidate (submit)="$event.preventDefault(); persistEngineer()">
+          <div class="profile-layout">
+            <div class="profile-sections">
+              <section class="profile-panel" aria-labelledby="identification-title">
+                <h2 id="identification-title">Dados pessoais</h2>
+                <p class="profile-panel-note">Telefone, CPF, nascimento e demais dados desta seção ficam no navegador nesta demonstração.</p>
+                <ng-container [ngTemplateOutlet]="profileGrid" [ngTemplateOutletContext]="{$implicit:identificationLabels}" />
+              </section>
+              <section class="profile-panel" aria-labelledby="professional-title">
+                <h2 id="professional-title">Perfil profissional</h2>
+                <ng-container [ngTemplateOutlet]="profileGrid" [ngTemplateOutletContext]="{$implicit:qualificationLabels}" />
+                <div class="profile-extra-fields">
+                  <elo-profile-tags inputId="profile-skills" label="Habilidades" placeholder="Ex. comunicação" [values]="tagValue('Habilidades técnicas')"
+                    [suggestions]="skillSuggestions" [error]="errs()['Habilidades técnicas']||''" (valuesChange)="fieldChange('Habilidades técnicas',$event)" />
+                  <div class="profile-languages">
+                    <elo-profile-tags inputId="profile-languages" label="Idiomas" placeholder="Ex. português" [values]="languageNames()" [showSelected]="false"
+                      [suggestions]="languageSuggestions" [error]="languageDraft().length?'':errs()['Idiomas']||''" (valuesChange)="updateLanguageNames($event)" />
+                    @if (languageDraft().length) {
+                      <ul class="language-entries">
+                        @for (language of languageDraft(); track language.name; let i=$index) {
+                          <li>
+                            <strong>{{language.name}}</strong>
+                            <label class="sr-only" [attr.for]="'language-level-'+i">Nível de {{language.name}}</label>
+                            <select [id]="'language-level-'+i" required [attr.aria-invalid]="errs()['Idiomas']&&!language.level?true:null"
+                              [attr.aria-describedby]="errs()['Idiomas']&&!language.level?'language-level-error':null" (change)="setLanguageLevel(language.name,$any($event.target).value)">
+                              <option value="" disabled [selected]="!language.level">Selecione o nível</option>
+                              @for (level of languageLevels; track level) {<option [value]="level" [selected]="language.level===level">{{level}}</option>}
+                            </select>
+                            <button type="button" [attr.aria-label]="'Remover '+language.name" (click)="removeLanguage(language.name)">Remover</button>
+                          </li>
+                        }
+                      </ul>
+                      @if (errs()['Idiomas']) {<p class="language-error" id="language-level-error">{{errs()['Idiomas']}}</p>}
+                    }
+                  </div>
+                  <ng-container [ngTemplateOutlet]="profileGrid" [ngTemplateOutletContext]="{$implicit:['Certificações']}" />
+                </div>
+              </section>
+              <section class="profile-panel" aria-labelledby="location-title">
+                <h2 id="location-title">Localização e preferências</h2>
+                <ng-container [ngTemplateOutlet]="profileGrid" [ngTemplateOutletContext]="{$implicit:locationLabels}" />
+              </section>
+              <details class="profile-panel optional-profile">
+                <summary>Informações opcionais</summary>
+                <p class="profile-panel-note">Estas respostas ficam no perfil. A empresa não as recebe na candidatura.</p>
+                <ng-container [ngTemplateOutlet]="profileGrid" [ngTemplateOutletContext]="{$implicit:optionalProfileLabels}" />
+                <section class="profile-social" aria-labelledby="profile-social-title">
+                  <h3 id="profile-social-title">Redes sociais</h3>
+                  <ng-container [ngTemplateOutlet]="profileGrid" [ngTemplateOutletContext]="{$implicit:socialProfileLabels}" />
+                </section>
+              </details>
+            </div>
+            <aside class="profile-panel profile-attachments" aria-labelledby="attachments-title">
+              <h2 id="attachments-title">Foto e currículo</h2>
+              <ng-container [ngTemplateOutlet]="photoField" />
+              <ng-container [ngTemplateOutlet]="resumeField" />
+              <button type="button" class="compact-action mobile-text-action profile-api" aria-label="Configurar conexão do perfil com a API local" (click)="openIntegration()">Conexão com a API local</button>
+            </aside>
+          </div>
+          <div class="profile-actions">
+            <a class="compact-action" routerLink="/engenheiro">Voltar ao painel</a>
+            <button class="compact-action primary" type="submit" [disabled]="busy()||readingPhoto()">Salvar e ver oportunidades <span aria-hidden="true">→</span></button>
+          </div>
+        </form>
+      </main>
+    </div>
+  </div>
+</ng-template>
+
+<ng-template #profileGrid let-labels>
+  <div class="profile-field-grid">
+    @for (field of profileFields(labels); track field.label) {
+      <div [class.profile-wide-field]="field.kind==='tags'||field.kind==='check'||field.label==='Outros links'">
+        <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:field,mobile:true}" />
+      </div>
+    }
+  </div>
+</ng-template>
+
+<ng-template #photoField>
+  <elo-profile-photo [photo]="profilePhoto()" (photoChange)="profilePhoto.set($event)" (loadingChange)="readingPhoto.set($event)" />
+</ng-template>
+
+<ng-template #resumeField>
+  <section class="resume-field" aria-labelledby="resume-title">
+    <h2 id="resume-title">Currículo <span>(opcional)</span></h2>
+    @if (resumeDraft(); as resume) {
+      <p class="resume-file"><span [title]="resume.name">{{resume.name}}</span><span>{{resumeSize(resume.size)}}</span></p>
+    } @else {
+      <p>PDF, Word, ODT, RTF, TXT, PNG, JPG e outras imagens. Até 50&nbsp;MB.</p>
+    }
+    <div class="resume-actions">
+      <elo-resume-picker [label]="resumeDraft()?'Trocar currículo':'Anexar currículo'" [disabled]="busy()" (selected)="attachResume($event)" />
+      @if (resumeDraft(); as resume) {
+        <button type="button" class="compact-action mobile-text-action" [disabled]="busy()" (click)="clearResume()">Remover currículo</button>
+        @if (!resumeForAnalysis()&&canAnalyzeResume(resume.name)) {
+          <button type="button" class="compact-action mobile-text-action" [disabled]="busy()" (click)="resumeForAnalysis.set(resume)">Analisar currículo</button>
+        }
+      }
+    </div>
+    <p>Ao salvar, o arquivo acompanha suas próximas candidaturas nesta demonstração.</p>
+    @if (resumeForAnalysis(); as resume) {
+      <elo-resume-review [attachment]="resume" [current]="resumeCurrent()" [disabled]="busy()" (applied)="applyResumeSuggestions($event)" />
+    }
+  </section>
+</ng-template>
+
+<ng-template #candidateDetails let-applicant>
+  <section class="candidate-details" aria-label="Dados enviados na candidatura">
+    <h2>Dados da candidatura</h2>
+    <dl>
+      <div><dt>Formação</dt><dd>{{applicant.education}}</dd></div>
+      <div><dt>Nível profissional</dt><dd>{{applicant.level}}</dd></div>
+      <div><dt>Experiência industrial</dt><dd>{{applicant.months}} meses</dd></div>
+      <div><dt>Localização</dt><dd>{{applicant.city}}, {{applicant.state}} · {{applicant.canMove?'Aceita mudança':'Sem mudança'}}</dd></div>
+      <div><dt>Certificações</dt><dd>{{applicant.certifications.join(', ')||'Não informadas'}}</dd></div>
+      <div><dt>Habilidades</dt><dd>{{applicant.skills.join(', ')||'Não informadas'}}</dd></div>
+      @if (applicant.schedule) { <div><dt>Tipo de jornada</dt><dd>{{applicant.schedule}}</dd></div> }
+      @if (applicant.languages?.length) { <div><dt>Idiomas</dt><dd>{{applicant.languages.map(describeLanguage).join(', ')}}</dd></div> }
+      @if (applicant.crea) { <div><dt>Registro CREA</dt><dd>{{applicant.crea}}</dd></div> }
+    </dl>
+    @if (applicant.resume; as resume) {
+      <div class="candidate-resume">
+        <h3>Currículo anexado</h3>
+        <p class="resume-file"><span [title]="resume.name">{{resume.name}}</span><span>{{resumeSize(resume.size)}}</span></p>
+        <button type="button" class="compact-action primary" [disabled]="resumeDownloading()" (click)="downloadCandidateResume()">Baixar currículo</button>
+      </div>
+    } @else {
+      <p>O profissional enviou apenas os dados do perfil.</p>
+    }
+  </section>
+</ng-template>
+
+<ng-template #matchDialog>
+  <section class="match-dialog compact-dialog active-dialog" role="dialog" aria-modal="true" aria-labelledby="match-dialog-title">
+    <header>
+      <span class="match-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v1"/></svg></span>
+      <h2 id="match-dialog-title">Como ler o EloPro Match</h2>
+    </header>
+    <p>{{matchExplanation().slice(0,2).join(' ')}}</p>
+    <p>{{matchExplanation()[2]}}</p>
+    <p class="match-note">{{matchExplanation()[3]}}</p>
+    <footer><button type="button" class="compact-action primary" (click)="closeMatch()">Entendi</button></footer>
+  </section>
+</ng-template>
+
+<ng-template #homeIcon let-icon>
+  <svg aria-hidden="true" viewBox="0 0 24 24">
+    @switch (icon) {
+      @case ('profile') { <circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/> }
+      @case ('job') { <path d="M3 8h18v12H3z M8 8V4h8v4 M3 12h18 M10 12v2h4v-2"/> }
+      @case ('match') { <path d="M8 5h9a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h8m-2-3 3 3-3 3M6 3v4"/> }
+      @case ('home') { <path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/> }
+      @case ('layers') { <path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/> }
+      @case ('target') { <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/> }
+      @case ('search') { <circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/> }
+    }
+  </svg>
+</ng-template>
+
+<ng-template #mobileOpportunities>
+  <p>Veja o que cada vaga pede.</p>
+  @if (formFields()[0]; as search) {
+    <div class="mobile-search">
+      <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:search,mobile:true}" />
+      <button type="button" aria-label="Buscar vagas" (click)="captureFilters()">
+        <ng-container [ngTemplateOutlet]="homeIcon" [ngTemplateOutletContext]="{$implicit:'search'}" />
+      </button>
+    </div>
+  }
+  <div class="mobile-filters">
+    <button type="button" class="compact-action" aria-controls="mobile-filters-panel" [attr.aria-expanded]="compactFilters()" (click)="compactFilters.set(!compactFilters())">Filtros</button>
+    <span>{{store.isDemoProfile()?'Maior compatibilidade':'Mais recentes'}}</span>
+  </div>
+  <div id="mobile-filters-panel" [hidden]="!compactFilters()">
+    <section class="compact-panel" aria-label="Filtros de oportunidades">
+      @for (field of formFields().slice(1); track $index) {
+        <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:field,mobile:true}" />
+      }
+      <div class="compact-actions mobile-filter-actions">
+        <button type="button" class="compact-action mobile-text-action" (click)="clearFilters()">Limpar filtros</button>
+        <button type="button" class="compact-action primary" (click)="captureFilters(); compactFilters.set(false)">Aplicar filtros</button>
+      </div>
+    </section>
+  </div>
+  <h2 class="mobile-result-count" aria-live="polite">{{opportunityResults().length}} {{opportunityResults().length===1?'oportunidade':'oportunidades'}}</h2>
+  @for (row of tableJobs(); track row.job.id) {
+    <ng-container [ngTemplateOutlet]="mobileJob" [ngTemplateOutletContext]="{$implicit:row}" />
+  } @empty { <p>Nenhuma vaga encontrada. Revise os filtros ou busque outro termo.</p> }
+  @if (tablePages()>1) {
+    <nav class="mobile-pagination" aria-label="Paginação de vagas">
+      <button type="button" class="compact-action" [disabled]="currentPage()===1" (click)="currentPage.set(currentPage()-1)">Anterior</button>
+      <span>Página {{currentPage()}} de {{tablePages()}}</span>
+      <button type="button" class="compact-action" [disabled]="currentPage()===tablePages()" (click)="currentPage.set(currentPage()+1)">Próxima</button>
+    </nav>
+  }
+</ng-template>
+
+<ng-template #mobileJob let-row>
+  <article class="mobile-job">
+    <h3>{{row.job.title}}</h3>
+    <p>{{row.job.company}} · {{row.job.mode}}</p>
+    <div>
+      @if (row.score!==undefined) {
+        <span class="mobile-match"><ng-container [ngTemplateOutlet]="homeIcon" [ngTemplateOutletContext]="{$implicit:'target'}" />{{row.score}}% técnico</span>
+      }
+      <a class="compact-action mobile-text-action" [routerLink]="['/engenheiro/oportunidades',row.job.id]">Ver detalhes <span aria-hidden="true">→</span></a>
+    </div>
+  </article>
+</ng-template>
+
+<ng-template #comparison let-m="result" let-employer="employer" let-mobile="mobile">
+  <section class="comparison" [class.employer]="employer" [class.mobile]="mobile" [attr.aria-label]="employer?'Comparação com a vaga':'Requisitos da vaga'">
+    <h2>{{employer?'Comparação com a vaga':'Requisitos da vaga'}}</h2>
+    @if (mobile) {
+      <p>EloPro Match · {{m.score===undefined?'Sem dados':m.score+'% técnico'}} · Pretensão salarial {{m.salary.toLowerCase()}}</p>
+    }
+    <h3>Obrigatórios</h3>
+    @for (r of m.required; track r.label) {
+      <div class="req">
+        <span class="req-name"><span [class.pending]="!r.ok" aria-hidden="true">{{r.ok?'✓':'△'}}</span>{{r.label}}</span>
+        <span class="req-desc">{{r.expected}}</span><span class="req-state" [class.pending]="!r.ok">{{r.ok?'Atendido':'Pendente'}}</span>
+      </div>
+    }
+    @if (m.desirable.length) {
+      <h3>Competências desejáveis</h3>
+      @for (r of m.desirable; track r.label) {
+        <div class="req"><span class="req-name"><span aria-hidden="true">{{r.ok?'✓':'+'}}</span>{{r.label}}</span>
+          <span class="req-desc">{{r.ok?'Informada no perfil':'Não informada no perfil'}}</span><span class="req-state" [class.subtle]="!r.ok">{{r.ok?'Atendido':'A desenvolver'}}</span>
+        </div>
+      }
+    }
+  </section>
+</ng-template>
+
+<ng-template #results let-type="type">
+  <elo-results [type]="type" [jobs]="tableJobs()" [people]="tableCandidates()" [applications]="tableApplications()"
+    [vacancy]="job()" [page]="currentPage()" [totalPages]="tablePages()" (activate)="tableAction($event)" />
+</ng-template>
+
+<ng-template #element let-n let-mobile="mobile">
+  @switch(n.kind) {
+    @case('button') {
+      @if (!mobile) {
+        @for (art of n.art; track $index) {<ng-container [ngTemplateOutlet]="ink" [ngTemplateOutletContext]="{$implicit:art}" />}
+        <button type="button" class="hotspot" [class.hotspot-primary]="n.art.some(isPrimary)" [style.left.px]="n.x" [style.top.px]="n.y" [style.width.px]="n.w" [style.height.px]="n.h"
+          [attr.aria-label]="n.label" [disabled]="n.disabled || busy() || (readingPhoto() && n.label==='Salvar e ver oportunidades')" (click)="act(n)"></button>
+      }
+    }
+    @case('field') {
+      <div class="field" [class.mobile]="mobile" [class.invalid]="n.invalid || errs()[n.label]" [class.multi]="n.fieldType==='textarea'" [class.crea-field]="n.label==='Registro CREA'"
+        [style.left.px]="mobile?null:n.x" [style.top.px]="mobile?null:n.y" [style.width.px]="mobile?null:n.w" [style.--field-offset.px]="n.offset">
+        @let required=profileRequired(n.label);
+        @let fieldId='field-'+n.y+'-'+n.x;
+        @let helpId=errs()[n.label]||n.help?'help-'+n.y+'-'+n.x:null;
+        <label class="label" [attr.for]="fieldId">{{page()==='e-profile'&&n.label==='Nível profissional'?'Senioridade':n.label}} @if (required) { <span class="required-mark" aria-hidden="true">*</span> }</label>
+        @if (n.label==='Registro CREA') {
+          <span class="crea-help" [class.open]="creaHelp()" (pointerenter)="$event.pointerType!=='touch' && creaHelp.set(true)" (pointerleave)="$event.pointerType!=='touch' && creaHelp.set(false)">
+            <button type="button" aria-label="O que é o Registro CREA?" aria-describedby="crea-tip" [attr.aria-expanded]="creaHelp()"
+              (focus)="creaHelp.set(true)" (blur)="creaHelp.set(false)" (click)="creaHelp.set(true)" (keydown.escape)="creaHelp.set(false)">?</button>
+            <span id="crea-tip" class="crea-tip" role="tooltip" [hidden]="!creaHelp()">O CREA é o Conselho Regional de Engenharia e Agronomia. O Registro CREA é o número de inscrição do profissional no conselho.</span>
+          </span>
+        }
+        @if (n.label==='Cidade') {
+          <elo-municipality-input [inputId]="fieldId" [value]="fieldValue(n.label)" [state]="selectedState()" [required]="required"
+            [invalid]="!!errs()[n.label]" [description]="helpId" (valueChange)="fieldChange(n.label,$event)" (picked)="pickCity($event)" />
+        } @else { @switch(n.fieldType) {
+          @case('select') {
+            <select [id]="fieldId" [required]="required" [attr.aria-invalid]="errs()[n.label]?true:null"
+              [attr.aria-describedby]="helpId" (change)="fieldChange(n.label,$any($event.target).value)">
+              @if (required||profileOptionalSelect(n.label)) { <option value="" [disabled]="required" [selected]="!fieldValue(n.label)">{{required?'Selecione':'Não informado'}}</option> }
+              @for (value of options(n); track value) {<option [value]="value" [selected]="value===fieldValue(n.label)">{{value}}</option>}
+            </select>
+          }
+          @case('textarea') {
+            <textarea [id]="fieldId" [style.height.px]="mobile?null:n.h" [value]="fieldValue(n.label)" [attr.aria-invalid]="errs()[n.label]?true:null"
+              [placeholder]="n.placeholder?n.value:''" [attr.aria-describedby]="helpId" (input)="fieldChange(n.label,$any($event.target).value)"></textarea>
+          }
+          @default {
+            <input [id]="fieldId" [type]="n.fieldType==='password' && passwordShown()?'text':n.fieldType" [value]="fieldValue(n.label)" [required]="required"
+              [placeholder]="n.placeholder?n.value:''" [attr.inputmode]="n.fieldType==='email'?'email':n.fieldType==='tel'?'tel':inputMode(n.label)"
+              [attr.autocomplete]="n.fieldType==='password'?(page().startsWith('signup')?'new-password':'current-password'):n.fieldType==='email'?'email':n.fieldType==='tel'?'tel':null"
+              [attr.aria-invalid]="errs()[n.label]?true:null" [attr.aria-describedby]="helpId"
+              [attr.max]="n.fieldType==='date'?latestBirthDate:null" [attr.maxlength]="n.label==='CPF'?14:null"
+              (input)="inputChange(n.label,$any($event.target))" (keydown.enter)="submitFromField($event)">
+          }
+        } }
+        @if(n.glyph && !mobile) { <svg class="field-icon" aria-hidden="true" [attr.viewBox]="(n.x+n.w-39)+' '+(n.y+n.offset+11)+' 30 25'"><path [attr.d]="n.glyph"/></svg> }
+        @if(n.fieldType==='password') {
+          <button type="button" class="password-eye" [attr.aria-label]="passwordShown()?'Ocultar senha':'Mostrar senha'" [attr.aria-pressed]="passwordShown()" (click)="passwordShown.set(!passwordShown())">
+            @if(mobile){<span aria-hidden="true">{{passwordShown()?'Ocultar':'Mostrar'}}</span>}
+          </button>
+        }
+        @if(errs()[n.label]||n.help) {<span class="help" [id]="'help-'+n.y+'-'+n.x">{{errs()[n.label]||n.help}}</span>}
+      </div>
+    }
+    @case('check') {
+      <label class="check" [class.mobile]="mobile" [class.checked]="boolValue(n.label)" [style.left.px]="mobile?null:n.x"
+        [style.top.px]="mobile?null:n.y" [style.width.px]="mobile?null:n.w">
+        <input type="checkbox" [checked]="boolValue(n.label)" (change)="fieldChange(n.label,$any($event.target).checked)"> {{n.label}}
+      </label>
+    }
+    @case('tags') {
+      <div class="tags" [class.mobile]="mobile" [style.left.px]="mobile?null:n.x" [style.top.px]="mobile?null:n.y" [style.width.px]="mobile?null:n.w">
+        <div class="label" [id]="'tags-'+n.y+'-'+n.x">{{n.label}}</div>
+        <div class="tag-field" role="group" [attr.aria-labelledby]="'tags-'+n.y+'-'+n.x">
+          @for(tag of tagValue(n.label);track tag){<button type="button" class="tag-item" [attr.aria-label]="'Remover '+tag" (click)="updateTags(n,tag,true)">{{tag}} <span aria-hidden="true">×</span></button>}
+          <button type="button" class="add-tag" [attr.aria-expanded]="tagsOpen()===n.label" (click)="toggleTags(n.label)">＋ Adicionar</button>
+        </div>
+        @if(tagsOpen()===n.label) {
+          <div class="tag-options">
+            @for (tag of tagOptions(n);track tag) { <button type="button" (click)="updateTags(n,tag)">{{tag}}</button> }
+            @empty {<span>Todas as opções já foram adicionadas.</span>}
+          </div>
+        }
+      </div>
+    }
+    @case('table') {
+      <div class="table-position" [style.left.px]="n.x" [style.top.px]="n.y" [style.width.px]="n.w" [style.min-height.px]="n.h">
+        <ng-container [ngTemplateOutlet]="results" [ngTemplateOutletContext]="{type:n.type}" />
+      </div>
+    }
+    @default {
+      <ng-container [ngTemplateOutlet]="ink" [ngTemplateOutletContext]="{$implicit:n}" />
+    }
+  }
+</ng-template>
+
+<ng-template #ink let-n>
+  @switch (n.kind) {
+    @case('brand'){
+      <span class="ink brand-ink" [style.left.px]="n.x" [style.top.px]="n.y" [style.width.px]="n.w" [style.height.px]="n.h">
+        <elo-brand [inverse]="n.dark??false" />
+      </span>
+    }
+    @case('path'){
+      <svg aria-hidden="true" class="ink-path" viewBox="0 0 1920 1080"><path [attr.d]="n.d" [attr.fill]="n.fill??'none'"
+        [attr.stroke]="n.stroke??'none'" [attr.stroke-width]="n.sw" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    }
+    @case('text'){
+      <span class="ink ink-text" [attr.aria-hidden]="n.hidden?true:null" [style.left.px]="n.x" [style.top.px]="n.y" [style.width.px]="n.w"
+        [style.height.px]="n.h" [style.text-align]="n.align" [style.color]="n.color" [style.font-size.px]="n.size" [style.line-height.px]="n.h"
+        [style.font-weight]="n.weight" [style.letter-spacing.px]="n.tracking">{{inkText(n)}}</span>
+    }
+    @case('asset'){
+      <img class="ink" [src]="n.src" alt="" [style.left.px]="n.x" [style.top.px]="n.y" [style.width.px]="n.w" [style.height.px]="n.h">
+    }
+    @default {
+      <span aria-hidden="true" class="ink" [style.left.px]="n.x" [style.top.px]="n.y" [style.width.px]="n.w" [style.height.px]="n.h"
+        [style.background]="n.fill??'transparent'" [style.border-radius]="n.kind==='ellipse'?'50%':(n.r??0)+'px'"
+        [style.outline]="n.stroke?(n.sw??1)+'px solid '+n.stroke:null" [style.outline-offset.px]="n.stroke?-(n.sw??1)/2:null"
+        [style.opacity]="n.opacity??1"></span>
+    }
+  }
+</ng-template>
