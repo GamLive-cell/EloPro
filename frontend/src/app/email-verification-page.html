@@ -7,31 +7,37 @@
     <div class="verify-icon" aria-hidden="true">✉</div>
     <h1 id="verify-title">Verificar e-mail</h1>
     @if (account(); as current) {
-      @if (isVerified()) {
+      @if (current.emailVerified) {
         <p role="status">Seu e-mail <strong>{{ current.email }}</strong> está verificado.</p>
         <a class="primary" [routerLink]="returnUrl()">Continuar</a>
       } @else {
         <p>Confirme o endereço <strong>{{ current.email }}</strong> com um código de seis dígitos.</p>
-        <p class="demo-note">Nesta demonstração, o código de teste aparece nesta tela.</p>
-        @if (challenge(); as active) {
-          <div class="test-code" role="status">
-            <div><strong>Código de teste</strong><span>Válido por 10 minutos</span></div>
-            <output>{{ active.code }}</output>
-          </div>
+        @if (validity(); as minutes) {
+          <p class="delivery-note" role="status">Código enviado. Ele vale por {{ minutes }} minutos. Confira também o spam.</p>
+        }
+        @if (showCode()) {
           <form (submit)="verify($event)" novalidate>
             <label for="email-code">Código de verificação</label>
             <input #codeInput id="email-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
-              [value]="answer()" [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="error() ? 'email-code-error' : null"
-              (input)="enterCode(codeInput)">
-            @if (error()) { <p id="email-code-error" class="code-error" role="alert">{{ error() }}</p> }
+              [value]="answer()" [attr.aria-invalid]="error() ? 'true' : null" [attr.aria-describedby]="error() ? 'email-code-error' : null" (input)="enterCode(codeInput)">
             <div class="verify-actions">
-              <button type="submit" class="primary">Confirmar código</button>
-              <button type="button" class="secondary" (click)="sendCode()">Reenviar código</button>
+              <button type="submit" class="primary" [disabled]="confirming() || sending()">
+                {{ confirming() ? 'Confirmando…' : 'Confirmar código' }}
+              </button>
+              <button type="button" class="secondary" (click)="sendCode()" [disabled]="sending() || confirming() || resendSeconds() > 0">
+                {{ sending() ? 'Enviando…' : resendSeconds() ? 'Reenviar em ' + resendSeconds() + ' s' : 'Reenviar código' }}
+              </button>
             </div>
           </form>
         } @else {
-          <button type="button" class="primary" (click)="sendCode()">Enviar código</button>
+          <div class="verify-actions">
+            <button type="button" class="primary" (click)="sendCode()" [disabled]="sending()">
+              {{ sending() ? 'Enviando…' : 'Enviar código' }}
+            </button>
+            <button type="button" class="secondary" (click)="showCodeInput()">Já tenho um código</button>
+          </div>
         }
+        @if (error()) { <p id="email-code-error" class="code-error" role="alert">{{ error() }}</p> }
       }
     }
   </section>

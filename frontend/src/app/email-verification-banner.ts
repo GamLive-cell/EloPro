@@ -3,7 +3,6 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { accountReturn, verificationPath } from './account-access';
-import { EmailVerification } from './account-email';
 import { RecruitmentStore } from './store';
 
 @Component({
@@ -41,7 +40,6 @@ import { RecruitmentStore } from './store';
 export class EmailVerificationBanner {
   private readonly router = inject(Router);
   private readonly store = inject(RecruitmentStore);
-  private readonly verification = inject(EmailVerification);
   private readonly url = toSignal(this.router.events.pipe(
     filter(event => event instanceof NavigationEnd), map(event => event.urlAfterRedirects),
   ), { initialValue: this.router.url });
@@ -49,6 +47,6 @@ export class EmailVerificationBanner {
   protected readonly continueTo = computed(() => accountReturn('engineer', this.url()));
   protected readonly pending = computed(() => {
     const account = this.store.accountFor('engineer');
-    return !!account && !this.verification.isVerified(account);
+    return !!account && !account.emailVerified;
   });
 }

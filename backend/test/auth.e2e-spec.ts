@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { jest } from '@jest/globals';
 import type { INestApplication } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
+import type { Express } from 'express';
 import type { Connection } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
@@ -13,6 +15,9 @@ const bancoDeTeste = `elopro_auth_test_${randomUUID().replaceAll('-', '')}`;
 const ambienteAnterior = {
   MONGODB_URI: process.env.MONGODB_URI,
   MONGODB_DB: process.env.MONGODB_DB,
+  BREVO_API_KEY: process.env.BREVO_API_KEY,
+  BREVO_SENDER_EMAIL: process.env.BREVO_SENDER_EMAIL,
+  EMAIL_VERIFICATION_SECRET: process.env.EMAIL_VERIFICATION_SECRET,
 };
 const senha = 'senha-de-integracao-2026';
 const engenheiro = {
@@ -37,10 +42,14 @@ describe('Contas e login (e2e)', () => {
   beforeAll(async () => {
     process.env.MONGODB_URI = mongoLocal;
     process.env.MONGODB_DB = bancoDeTeste;
+    process.env.BREVO_API_KEY = 'chave-ficticia-para-teste';
+    process.env.BREVO_SENDER_EMAIL = 'verificacao@example.com';
+    process.env.EMAIL_VERIFICATION_SECRET = 'aa'.repeat(32);
     const modulo = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
     app = modulo.createNestApplication();
+    app.getHttpAdapter().getInstance<Express>().set('trust proxy', 'loopback');
     mongo = app.get(getConnectionToken());
     await app.init();
     if (mongo.name !== bancoDeTeste || mongo.host !== '127.0.0.1') {
@@ -168,6 +177,11 @@ describe('Contas e login (e2e)', () => {
     await recrutador.get('/engenheiros').expect(403);
     await titular.get('/empresas').expect(403);
     await recrutador.get('/empresas').expect(200);
+    await recrutador.post('/auth/email/codigo').expect(403);
+    await recrutador
+      .post('/auth/email/confirmar')
+      .send({ codigo: '123456' })
+      .expect(403);
 
     const dados = {
       nome: engenheiro.nome,
@@ -325,6 +339,132 @@ describe('Contas e login (e2e)', () => {
         { $set: { expiresAt: new Date(0) } },
       );
     await cliente.get('/auth/me').expect(401);
+  });
+
+  it('entrega o código por e-mail e confirma somente a conta que o solicitou', async () => {
+    const servidor = app.getHttpServer();
+    await request(servidor).post('/auth/email/codigo').expect(401);
+    const titular = request.agent(servidor);
+    const outro = request.agent(servidor);
+    await titular
+      .post('/auth/login')
+      .set('X-Forwarded-For', '192.0.2.10')
+      .send({ email: engenheiro.email, senha })
+      .expect(200);
+    await outro
+      .post('/auth/login')
+      .set('X-Forwarded-For', '192.0.2.10')
+      .send({ email: segundoEngenheiro.email, senha })
+      .expect(200);
+
+    const mensagens: { codigo: string; destino: string }[] = [];
+    let falhaDeEnvio = false;
+    const transporte = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url, opcoes) => {
+        expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+        expect(new Headers(opcoes?.headers).get('api-key')).toBe(
+          'chave-ficticia-para-teste',
+        );
+        const corpo = JSON.parse(opcoes?.body as string) as {
+          sender: { email: string };
+          textContent: string;
+          to: { email: string }[];
+        };
+        expect(corpo.sender.email).toBe('verificacao@example.com');
+        const codigo = corpo.textContent.match(/\b\d{6}\b/)?.[0];
+        if (!codigo)
+          throw new Error(
+            'A mensagem de teste deve ter um código de seis dígitos.',
+          );
+        mensagens.push({ codigo, destino: corpo.to[0].email });
+        return Promise.resolve(
+          new Response(null, { status: falhaDeEnvio ? 503 : 201 }),
+        );
+      });
+    const contas = mongo.collection('contas');
+    const filtro = { email: engenheiro.email };
+    const liberarReenvio = () =>
+      contas.updateOne(filtro, {
+        $set: { 'verificacaoEmail.reenvioEm': new Date(0) },
+      });
+    const confirmar = (codigo: string) =>
+      titular.post('/auth/email/confirmar').send({ codigo });
+
+    try {
+      await titular
+        .post('/auth/email/codigo')
+        .set('Origin', 'https://outro-site.example')
+        .expect(401);
+      expect(mensagens).toHaveLength(0);
+      await confirmar('123456').expect(400);
+      const requisicoes = await Promise.all([
+        titular.post('/auth/email/codigo'),
+        titular.post('/auth/email/codigo'),
+      ]);
+      expect(
+        requisicoes.map((resposta) => resposta.status).sort((a, b) => a - b),
+      ).toEqual([200, 429]);
+      expect(
+        requisicoes.find((resposta) => resposta.status === 200)?.body,
+      ).toEqual({
+        emailVerificado: false,
+        validadeMinutos: 10,
+        reenvioEmSegundos: 60,
+      });
+      expect(mensagens).toHaveLength(1);
+      const [{ codigo, destino }] = mensagens;
+      expect(destino).toBe(engenheiro.email);
+      const registrada = await contas.findOne(filtro);
+      expect(registrada?.verificacaoEmail).toMatchObject({
+        resumo: expect.stringMatching(/^[a-f0-9]{64}$/),
+      });
+      expect(registrada?.verificacaoEmail).not.toHaveProperty('codigo');
+      await outro.post('/auth/email/confirmar').send({ codigo }).expect(400);
+      expect(
+        (await titular.get('/auth/me').expect(200)).body,
+      ).not.toHaveProperty('verificacaoEmail');
+      expect(
+        (await titular.get('/auth/me').expect(200)).body.emailVerificado,
+      ).toBe(false);
+
+      const incorreto = codigo === '111111' ? '222222' : '111111';
+      for (let tentativa = 0; tentativa < 5; tentativa++)
+        await confirmar(incorreto).expect(400);
+      await confirmar(codigo).expect(400);
+
+      await liberarReenvio();
+      falhaDeEnvio = true;
+      await titular.post('/auth/email/codigo').expect(503);
+      await confirmar(mensagens.at(-1)!.codigo).expect(400);
+      falhaDeEnvio = false;
+
+      await liberarReenvio();
+      await titular.post('/auth/email/codigo').expect(200);
+      await contas.updateOne(filtro, {
+        $set: { 'verificacaoEmail.expiraEm': new Date(0) },
+      });
+      await confirmar(mensagens.at(-1)!.codigo).expect(400);
+
+      await liberarReenvio();
+      await titular.post('/auth/email/codigo').expect(200);
+      await confirmar(mensagens.at(-1)!.codigo).expect(200, {
+        emailVerificado: true,
+      });
+      expect(
+        (await titular.get('/auth/me').expect(200)).body.emailVerificado,
+      ).toBe(true);
+      expect(
+        (await outro.get('/auth/me').expect(200)).body.emailVerificado,
+      ).toBe(false);
+      expect((await contas.findOne(filtro))?.verificacaoEmail).toBeUndefined();
+      await titular
+        .post('/auth/email/codigo')
+        .expect(200, { emailVerificado: true });
+      expect(mensagens).toHaveLength(4);
+    } finally {
+      transporte.mockRestore();
+    }
   });
 
   afterAll(async () => {

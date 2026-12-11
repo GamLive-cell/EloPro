@@ -58,3 +58,7 @@ O [guia de contas e login](docs/contas-e-login.md) descreve as rotas de cadastro
 ## Perfis
 
 O [guia de perfis](docs/perfis.md) descreve o preenchimento dos formulários, as rotas privadas e a persistência no MongoDB.
+
+## Verificação de e-mail
+
+O [guia de verificação](docs/verificacao-de-email.md) explica como configurar o remetente gratuito, guardar a chave da API e testar o código.

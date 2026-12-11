@@ -22,7 +22,7 @@ Abra [http://127.0.0.1:4200](http://127.0.0.1:4200). O proxy de desenvolvimento 
 
 Consulte os guias de [contas e login](../backend/docs/contas-e-login.md) e [perfis](../backend/docs/perfis.md).
 
-Vagas, candidaturas, EloPro Match, mensagens, verificação de e-mail e recuperação de senha estão em demonstração. A foto e o arquivo do currículo são armazenados no navegador. A análise opcional do currículo prepara sugestões para o formulário. O Angular grava os campos na API ao salvar o perfil.
+O EloPro usa o estado da [verificação de e-mail](../backend/docs/verificacao-de-email.md) da API para liberar o envio da candidatura. Vagas, candidaturas, EloPro Match, mensagens e recuperação de senha estão em demonstração. A foto e o arquivo do currículo são armazenados no navegador. A análise opcional do currículo prepara sugestões para o formulário. O Angular grava os campos na API ao salvar o perfil.
 
 ## Compilar e hospedar
 

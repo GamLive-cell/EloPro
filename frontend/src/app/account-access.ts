@@ -1,7 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import type { AccountRole } from './account-email';
-import { AccountSession } from './account-session';
+import { AccountSession, type AccountRole } from './account-session';
 import { RecruitmentStore } from './store';
 
 export const accountHome = (role: AccountRole) => role === 'engineer' ? '/engenheiro' : '/empresa';

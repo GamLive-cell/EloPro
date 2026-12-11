@@ -1,6 +1,6 @@
 # Perfis
 
-Engenheiros e empresas podem editar seus perfis assim que entram na conta. A verificação do e-mail de acesso será exigida ao enviar uma candidatura. O envio real do código e a recuperação de senha entram na etapa 4.
+Engenheiros e empresas podem editar seus perfis assim que entram na conta. O EloPro pede a [verificação do e-mail de acesso](verificacao-de-email.md) ao enviar uma candidatura.
 
 ## Fluxo no Angular
 
@@ -20,7 +20,7 @@ O nome do cadastro e o e-mail de acesso preenchem os campos iniciais de contato 
 | `GET /empresas/me` | `200` com `{ "perfil": null }` ou com o perfil da empresa no mesmo formato. |
 | `PUT /empresas/me` | Cria ou atualiza o perfil empresarial e responde `200` com o documento salvo. |
 
-Os caminhos acima são da API NestJS. O Angular usa os mesmos caminhos com o prefixo `/api`. Todas as rotas aceitam apenas a sessão do tipo correspondente. A API retorna `401` quando a sessão é inválida, `403` para o tipo de conta incorreto e `400` para um formulário inválido. Os dados pessoais são devolvidos somente no perfil do próprio engenheiro. A verificação no navegador usada pela candidatura de demonstração não modifica a conta no MongoDB.
+Os caminhos acima são da API NestJS. O Angular usa os mesmos caminhos com o prefixo `/api`. Todas as rotas aceitam apenas a sessão do tipo correspondente. A API retorna `401` quando a sessão é inválida, `403` para o tipo de conta incorreto e `400` para um formulário inválido. Os dados pessoais são devolvidos somente no perfil do próprio engenheiro. Após a confirmação do código, o estado da verificação é atualizado na conta do MongoDB.
 
 ### Engenheiro
 

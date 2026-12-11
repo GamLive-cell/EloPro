@@ -9,12 +9,7 @@
 h1 { margin: 0; color: var(--deep); font-size: clamp(25px, 5vw, 34px); letter-spacing: -.035em; line-height: 1.15; }
 p { margin: 11px 0 0; color: var(--muted); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
 p strong { color: var(--deep); }
-.demo-note { font-size: 13px; }
-.test-code { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px 12px; margin: 16px 0; padding: 10px 13px; border: 1px solid #c6d8ef; border-radius: 8px; color: var(--deep); background: #f1f6fe; }
-.test-code strong, .test-code span { display: block; font-size: 13px; }
-.test-code span { margin-top: 3px; color: var(--muted); }
-.test-code output { font-size: 22px; font-weight: 730; letter-spacing: .09em; font-variant-numeric: tabular-nums; }
-label { display: block; margin-bottom: 7px; color: var(--deep); font-size: 14px; font-weight: 700; }
+label { display: block; margin: 16px 0 7px; color: var(--deep); font-size: 14px; font-weight: 700; }
 input { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--border); border-radius: 7px; color: var(--ink); font-size: 16px; letter-spacing: .1em; }
 input[aria-invalid="true"] { border-color: var(--error); }
 .code-error { margin: 6px 0 0; color: var(--error); }
@@ -24,3 +19,6 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .primary:hover { background: #1641b2; }
 .secondary { color: var(--action); border-color: var(--border); background: #fff; }
 .secondary:hover { background: var(--tint); }
+
+.delivery-note { margin: 16px 0; padding: 10px 13px; border-radius: 8px; background: #f1f6fe; }
+.verify-actions button:disabled { opacity: .65; cursor: default; }

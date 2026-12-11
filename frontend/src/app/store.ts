@@ -1,6 +1,5 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
-import { AccountRole, EmailVerification } from './account-email';
-import { AccountSession, describeApiError, type SessionAccount } from './account-session';
+import { AccountSession, describeApiError, type AccountRole, type SessionAccount } from './account-session';
 import { ProfileApi } from './profile-api';
 import {
   Application, Candidate, Company, DEFAULT_COMPANY, DEFAULT_ENGINEER, DEMO_APPLICATIONS,
@@ -49,7 +48,6 @@ function submittedProfile(person:Engineer):NonNullable<Application['applicant']>
 export class RecruitmentStore {
   private readonly session=inject(AccountSession);
   private readonly api=inject(ProfileApi);
-  private readonly verification=inject(EmailVerification);
   private readonly data=signal(loadData());
   private readonly loaded=signal<LoadedProfile|null>(null);
   private readonly profile=computed(()=>{
@@ -188,7 +186,7 @@ export class RecruitmentStore {
     if(!this.job(jobId)?.open)return 'closed';
     const account=this.accountFor('engineer');
     if(!account||this.needsEngineerProfile())return 'profile-required';
-    if(!this.verification.isVerified(account))return 'email-required';
+    if(!account.emailVerified)return 'email-required';
     const candidateKey=this.applicantKey();
     if(this.applications().some(a=>a.candidateKey===candidateKey&&a.jobId===jobId))return 'already';
     const date=new Date().toISOString().slice(0,10);

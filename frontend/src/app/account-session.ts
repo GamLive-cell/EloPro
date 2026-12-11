@@ -2,7 +2,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
-import type { AccountRole, EmailAccount } from './account-email';
+export type AccountRole = 'engineer' | 'company';
 
 interface AccountResponse {
   id: string;
@@ -12,15 +12,22 @@ interface AccountResponse {
   emailVerificado: boolean;
 }
 
-export interface SessionAccount extends EmailAccount {
+type VerificationRequest =
+  | { emailVerificado: true }
+  | { emailVerificado: false; validadeMinutos: number; reenvioEmSegundos: number };
+
+export interface SessionAccount {
   id: string;
+  role: AccountRole;
+  email: string;
   name: string;
   emailVerified: boolean;
 }
 
 export function describeApiError(error: unknown, fallback: string): string {
   if (error instanceof HttpErrorResponse) {
-    if (error.status === 429) return 'Muitas tentativas. Aguarde um minuto e tente novamente.';
+    if (error.status === 429) return 'Muitas tentativas. Aguarde um pouco e tente novamente.';
+    if (error.status === 503 && typeof error.error?.message === 'string') return error.error.message;
     if (error.status === 0 || error.status >= 500) return 'O EloPro não conseguiu acessar o servidor. Tente novamente.';
     const message = error.error?.message;
     if (typeof message === 'string') return message;
@@ -78,6 +85,25 @@ export class AccountSession {
       if (!(error instanceof HttpErrorResponse) || error.status !== 401) throw error;
     }
     this.current.set(null);
+  }
+
+  async sendVerificationCode(): Promise<VerificationRequest> {
+    const id = this.current()?.id;
+    const response = await firstValueFrom(this.http.post<VerificationRequest>(
+      '/api/auth/email/codigo', null,
+    ).pipe(timeout(12000)));
+    if (response.emailVerificado) this.markEmailVerified(id);
+    return response;
+  }
+
+  async confirmVerificationCode(codigo: string): Promise<void> {
+    const id = this.current()?.id;
+    await firstValueFrom(this.http.post('/api/auth/email/confirmar', {codigo}).pipe(timeout(8000)));
+    this.markEmailVerified(id);
+  }
+
+  private markEmailVerified(id: string | undefined): void {
+    this.current.update(account => account && account.id === id ? {...account, emailVerified: true} : account);
   }
 
   private accept(response: AccountResponse): SessionAccount {

@@ -1,5 +1,12 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsEnum, IsString, Length, MaxLength } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsString,
+  Length,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 import { normalizarEmail, TipoConta } from './conta';
 
 class EmailDto {
@@ -31,4 +38,10 @@ export class LoginDto extends EmailDto {
   @IsString()
   @Length(1, 128)
   senha!: string;
+}
+
+export class ConfirmarEmailDto {
+  @IsString()
+  @Matches(/^\d{6}$/)
+  codigo!: string;
 }
