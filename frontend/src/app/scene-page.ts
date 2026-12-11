@@ -37,6 +37,22 @@ type Answer = string | boolean | string[];
 const UF = /^[A-Z]{2}$/;
 const ISO_DATE=()=>new Date().toISOString().slice(0,10);
 const digits=(value:string)=>value.replace(/[^\d]/g,'');
+const salaryLabel='Pretensão salarial mensal';
+const inputMasks: Partial<Record<string,(value:string)=>string>>={
+  'Telefone para contato':formatPhone,
+  CPF:formatCpf,
+  [salaryLabel]:formatSalaryInput,
+};
+
+function formatSalaryInput(value:string):string{
+  const amount=value.replace(/^\s*(?:R\$?|\$)\s*/i,'').replace(/[.\s]/g,'');
+  if(!amount)return '';
+  if(!/^\d*(?:,\d{0,2})?$/.test(amount))return value;
+
+  const [integer,cents]=amount.split(',');
+  const whole=(integer||'0').replace(/^0+(?=\d)/,'').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+  return 'R$ '+whole+(cents===undefined?'':','+cents);
+}
 function numberInput(value:string):number|undefined{
   if(!value.trim())return undefined;
   const normalized=value.replace(/^\s*R\$\s*/,'').replace(/\s/g,'');
@@ -324,7 +340,8 @@ export class ScenePage {
         'Formação acadêmica':newAccount?'':p.education,'Registro CREA':newAccount?'':p.crea,'Nível profissional':newAccount?'':p.level,
         'Experiência industrial em meses':newAccount?'':String(p.months),'Certificações':newAccount?[]:[...p.certifications],
         'Habilidades técnicas':newAccount?[]:[...p.skills],
-        'Tipo de jornada':newAccount?'':p.schedule??'', 'Pretensão salarial mensal':newAccount||p.salary===undefined?'':money(p.salary),
+        'Tipo de jornada':newAccount?'':p.schedule??'',
+        [salaryLabel]:newAccount||p.salary===undefined?'':formatSalaryInput(p.salary.toLocaleString('pt-BR',{maximumFractionDigits:2})),
         'Cidade':newAccount?'':p.city,'Estado':newAccount?'':p.state,'Posso me mudar de cidade ou estado':!newAccount&&p.canMove,
       });
       for(const [label,key] of [...personalFields,...optionalPersonalFields]){
@@ -390,8 +407,8 @@ export class ScenePage {
     }
   }
   protected inputChange(label:string, input:HTMLInputElement, event:Event){
-    if(label==='Telefone para contato'||label==='CPF'){
-      const format=label==='CPF'?formatCpf:formatPhone;
+    const format=inputMasks[label];
+    if(format){
       let value=input.value;
       let cursor=input.selectionStart??value.length;
       let formatted=format(value);
@@ -404,8 +421,9 @@ export class ScenePage {
         }
       }
       if(formatted!==input.value){
-        const prefixLength=value.slice(0,cursor).replace(/[^\d+]/g,'').length;
-        const positions=Array.from(formatted.matchAll(/[\d+]/g));
+        const significant=label===salaryLabel?/[\d,]/g:/[\d+]/g;
+        const prefixLength=Array.from(value.slice(0,cursor).matchAll(significant)).length;
+        const positions=Array.from(formatted.matchAll(significant));
         const previous=positions[prefixLength-1]?.index;
         const newCursor=cursor===value.length||prefixLength>positions.length?formatted.length:(previous??-1)+1;
         input.value=formatted;
@@ -528,7 +546,7 @@ export class ScenePage {
     if(this.busy()||this.readingPhoto())return;
     const v=(l:string)=>this.fieldValue(l).trim();
     const months=Number(v('Experiência industrial em meses'));
-    const salary=numberInput(v('Pretensão salarial mensal'));
+    const salary=numberInput(v(salaryLabel));
     const phone=normalizePhone(v('Telefone para contato'));
     const cpf=digits(v('CPF'));
     const birthDate=v('Data de nascimento');
@@ -538,7 +556,7 @@ export class ScenePage {
     const skills=this.tagValue('Habilidades técnicas');
     const validation=this.verifyEmail('E-mail');
     if(!/^\d+$/.test(v('Experiência industrial em meses'))||!Number.isSafeInteger(months))validation['Experiência industrial em meses']='Informe um número inteiro de meses.';
-    if(salary!==undefined&&!Number.isFinite(salary))validation['Pretensão salarial mensal']='Informe o valor mensal em reais.';
+    if(salary!==undefined&&!Number.isFinite(salary))validation[salaryLabel]='Informe o valor mensal em reais.';
     if(!LEVELS.includes(v('Nível profissional') as Level))validation['Nível profissional']='Selecione um nível profissional.';
     if(!UF.test(apiFormat(v('Estado'))))validation['Estado']='Selecione uma unidade federativa.';
     if(!/^(?:\d{10,11}|\+\d{10,15})$/.test(phone))validation['Telefone para contato']='Informe o telefone com DDD ou código internacional.';
