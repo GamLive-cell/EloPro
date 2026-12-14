@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
@@ -15,10 +16,15 @@ import type { ContaAtual } from '../auth/conta';
 import { ContaPolicy } from '../auth/conta.policy';
 import { AtualizarStatusDto, EnviarCandidaturaDto } from './candidatura.dto';
 import { CandidaturasService } from './candidaturas.service';
+import { EnviarMensagemDto } from './enviar-mensagem.dto';
+import { MensagensCandidaturaService } from './mensagens-candidatura.service';
 
 @Controller('candidaturas')
 export class CandidaturasController {
-  constructor(private readonly candidaturas: CandidaturasService) {}
+  constructor(
+    private readonly candidaturas: CandidaturasService,
+    private readonly mensagens: MensagensCandidaturaService,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
@@ -61,5 +67,27 @@ export class CandidaturasController {
   @Header('Cross-Origin-Resource-Policy', 'same-origin')
   baixarCurriculo(@CurrentUser() conta: ContaAtual, @Param('id') id: string) {
     return this.candidaturas.baixarCurriculo(conta, id);
+  }
+
+  @Get(':id/mensagens')
+  @Header('Cache-Control', 'no-store')
+  @Can(ContaPolicy, 'autenticada')
+  consultarMensagens(
+    @CurrentUser() conta: ContaAtual,
+    @Param('id') id: string,
+    @Query('antesDe') antesDe?: string,
+  ) {
+    return this.mensagens.consultar(conta, id, antesDe);
+  }
+
+  @Post(':id/mensagens')
+  @Header('Cache-Control', 'no-store')
+  @Can(ContaPolicy, 'autenticada')
+  enviarMensagem(
+    @CurrentUser() conta: ContaAtual,
+    @Param('id') id: string,
+    @Body() dto: EnviarMensagemDto,
+  ) {
+    return this.mensagens.enviar(conta, id, dto);
   }
 }

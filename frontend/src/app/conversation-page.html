@@ -4,40 +4,70 @@
     <header class="chat-top">
       <a class="chat-mobile-brand" routerLink="/" aria-label="EloPro, página inicial"><elo-brand [inverse]="true" /></a>
       <strong>Mensagens</strong>
-      <span>Demonstração local</span>
     </header>
     <main class="chat-main" aria-labelledby="chat-title">
       <a class="chat-back" [routerLink]="backLink()"><span aria-hidden="true">←</span> {{party==='engineer'?'Minhas candidaturas':room()?'Voltar ao perfil do candidato':'Gerenciar vagas'}}</a>
+      @if(refreshError()){ <p class="chat-error" role="status">{{refreshError()}}</p> }
       @if(room(); as conversation){
         <header class="chat-title-group">
           <span class="chat-avatar" aria-hidden="true">{{initials(otherName())}}</span>
           <div><h1 id="chat-title">{{otherName()}}</h1><p>{{conversation.job.title}} · {{conversation.job.context}}</p></div>
         </header>
-        <section class="chat-panel" aria-label="Conversa da candidatura">
-          <div #history class="chat-history" role="log" aria-label="Histórico de mensagens" aria-live="polite" aria-relevant="additions" tabindex="0">
-            @for(message of conversation.messages; track message.id){
+        @if (conversation.application.id) {
+          <section class="chat-panel" aria-label="Conversa da candidatura">
+          @if (conversation.history?.antesDe) {
+            <button class="chat-older" type="button" [disabled]="loadingOlder()" (click)="showOlder()">
+              {{loadingOlder()?'Carregando…':'Carregar mensagens anteriores'}}
+            </button>
+          }
+          <div #history class="chat-history" role="log" aria-label="Histórico de mensagens" aria-live="polite" aria-relevant="additions" tabindex="0" (scroll)="scrolled(history)">
+            @for(message of conversation.history?.mensagens??[]; track message.id){
               <article class="chat-message" [class.own]="message.party===party">
                 <header><strong>{{message.party===party?'Você':otherName()}}</strong><time>{{date(message.timestamp)}}</time></header>
                 <p>{{message.text}}</p>
               </article>
             } @empty {
-              <p class="chat-empty">{{party==='company'?'Envie uma mensagem para iniciar a conversa com o candidato.':'A primeira mensagem da empresa aparecerá aqui.'}}</p>
+              @if (!conversation.history && !refreshError()) {
+                <p class="chat-empty">Carregando conversa…</p>
+              } @else if (conversation.history?.disponivel) {
+                <p class="chat-empty">{{party==='company'?'Envie uma mensagem para iniciar a conversa com o candidato.':'A primeira mensagem da empresa aparecerá aqui.'}}</p>
+              }
             }
           </div>
-          @if(conversation.canSend){
+          @if(conversation.history?.podeEnviar){
             <form class="chat-compose" (submit)="send($event)">
               <label for="chat-message">Mensagem</label>
               <div class="chat-compose-controls">
-                <textarea id="chat-message" rows="2" [maxLength]="limit" [value]="draft()" placeholder="Digite sua mensagem"
+                <textarea id="chat-message" rows="2" [maxLength]="limit" [value]="draft()" [disabled]="sending()" placeholder="Digite sua mensagem"
                   (input)="draft.set($any($event.target).value); error.set('')"></textarea>
-                <button type="submit" [disabled]="!draft().trim()">Enviar mensagem <span aria-hidden="true">→</span></button>
+                <button type="submit" [disabled]="sending()||!draft().trim()">{{sending()?'Enviando…':'Enviar mensagem'}} <span aria-hidden="true">→</span></button>
               </div>
-              @if(error()){<p class="chat-error" role="alert">{{error()}}</p>}
             </form>
-          } @else {
-            <p class="chat-notice">{{conversation.closed?'Processo encerrado. O histórico da conversa permanece disponível.':'Aguarde a empresa iniciar a conversa para responder.'}}</p>
+          } @else if(conversation.history; as current) {
+            @if(current.status==='Processo encerrado') {
+              <p class="chat-notice">Processo encerrado. O histórico permanece disponível.</p>
+            } @else if(current.status!=='Selecionada para entrevista') {
+              <p class="chat-notice">O envio de mensagens é liberado após a seleção para entrevista.</p>
+            } @else {
+              <p class="chat-notice">Aguarde a empresa iniciar a conversa para responder.</p>
+            }
           }
+          @if(error()){<p class="chat-error chat-action-error" role="alert">{{error()}}</p>}
         </section>
+        }
+        @if(conversation.archive.length) {
+          <details class="chat-archive">
+            <summary>Histórico salvo neste navegador</summary>
+            <div class="chat-history" aria-label="Histórico local de mensagens">
+              @for(message of conversation.archive; track message.id){
+                <article class="chat-message" [class.own]="message.party===party">
+                  <header><strong>{{message.party===party?'Você':otherName()}}</strong><time>{{date(message.timestamp)}}</time></header>
+                  <p>{{message.text}}</p>
+                </article>
+              }
+            </div>
+          </details>
+        }
       } @else {
         <h1 id="chat-title">Conversa indisponível</h1>
         <p>As mensagens ficam disponíveis após a seleção para entrevista.</p>

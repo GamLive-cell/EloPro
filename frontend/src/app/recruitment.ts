@@ -79,6 +79,7 @@ export interface Job {
 
 export interface Application {
   id?: string;
+  conversaIniciada?: boolean;
   jobId: string;
   job?: Job;
   candidateKey: string;

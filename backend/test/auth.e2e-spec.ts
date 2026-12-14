@@ -4,7 +4,7 @@ import type { INestApplication } from '@nestjs/common';
 import { getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { Express } from 'express';
-import type { Connection } from 'mongoose';
+import { Types, type Connection } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
@@ -1023,6 +1023,169 @@ describe('Contas e login (e2e)', () => {
       .expect(409);
     expect(encerrada.body.code).toBe('VAGA_ENCERRADA');
     expect((await enviar().expect(201)).body.criada).toBe(false);
+  }, 30_000);
+
+  it('libera mensagens para os participantes da entrevista e preserva o histórico privado', async () => {
+    const servidor = app.getHttpServer();
+    const candidato = request.agent(servidor);
+    const recrutador = request.agent(servidor);
+    const outro = request.agent(servidor);
+    const contas = [
+      [candidato, engenheiro.email],
+      [recrutador, empresa.email],
+      [outro, segundoEngenheiro.email],
+    ] as const;
+    for (const [agente, email] of contas) {
+      await agente
+        .post('/auth/login')
+        .set('X-Forwarded-For', '192.0.2.90')
+        .send({ email, senha })
+        .expect(200);
+    }
+    const candidatoId = String(
+      (await candidato.get('/auth/me').expect(200)).body.id,
+    );
+    const empresaId = String(
+      (await recrutador.get('/auth/me').expect(200)).body.id,
+    );
+    const outroId = String((await outro.get('/auth/me').expect(200)).body.id);
+    const vagaId = randomUUID();
+    const now = new Date();
+    const candidatura = await mongo.collection('candidaturas').insertOne({
+      candidatoId: new Types.ObjectId(candidatoId),
+      empresaId: new Types.ObjectId(empresaId),
+      vagaId,
+      vaga: { id: vagaId, title: 'Engenharia de testes' },
+      perfil: { name: 'Engenheira da conversa' },
+      status: 'Enviada',
+      createdAt: now,
+      updatedAt: now,
+    });
+    const id = candidatura.insertedId.toHexString();
+    const url = '/candidaturas/' + id + '/mensagens';
+    const status = '/candidaturas/' + id + '/status';
+    const pergunta = {
+      contaId: empresaId,
+      envioId: randomUUID(),
+      texto: ' Olá! Podemos conversar? ',
+    };
+    const resposta = {
+      contaId: candidatoId,
+      envioId: randomUUID(),
+      texto: 'Sim, tenho disponibilidade.',
+    };
+
+    await request(servidor).get(url).expect(401);
+    await outro.get(url).expect(404);
+    await outro
+      .post(url)
+      .send({ ...resposta, contaId: outroId })
+      .expect(404);
+    await recrutador
+      .post(url)
+      .send({ ...pergunta, contaId: candidatoId })
+      .expect(403);
+    await recrutador.post(url).send(pergunta).expect(409);
+    await candidato.get(url).expect('Cache-Control', 'no-store').expect(200, {
+      status: 'Enviada',
+      disponivel: false,
+      podeEnviar: false,
+      mensagens: [],
+      antesDe: null,
+    });
+
+    const selecionada = await recrutador
+      .patch(status)
+      .send({
+        statusAnterior: 'Enviada',
+        status: 'Selecionada para entrevista',
+      })
+      .expect(200);
+    expect(selecionada.body.conversaIniciada).toBe(false);
+    await candidato.post(url).send(resposta).expect(409);
+    await recrutador
+      .post(url)
+      .send({ ...pergunta, texto: '  ' })
+      .expect(400);
+    await recrutador
+      .post(url)
+      .send({ ...pergunta, texto: 'A'.repeat(2001) })
+      .expect(400);
+    const enviadas = await Promise.all([
+      recrutador.post(url).send(pergunta).expect(201),
+      recrutador.post(url).send(pergunta).expect(201),
+    ]);
+    expect(enviadas[0].body).toMatchObject({
+      party: 'company',
+      text: 'Olá! Podemos conversar?',
+    });
+    expect(enviadas[1].body.id).toBe(enviadas[0].body.id);
+    await recrutador
+      .post(url)
+      .send({ ...pergunta, texto: 'Outra mensagem' })
+      .expect(409);
+    const primeiraLeitura = await candidato.get(url).expect(200);
+    expect(primeiraLeitura.body).toMatchObject({
+      disponivel: true,
+      podeEnviar: true,
+      mensagens: [enviadas[0].body],
+    });
+    await candidato.post(url).send(resposta).expect(201);
+    const amostra = await recrutador.get(url).expect(200);
+    expect(amostra.body.mensagens).toHaveLength(2);
+    expect(amostra.body.mensagens[1]).toMatchObject({
+      party: 'engineer',
+      text: resposta.texto,
+    });
+    const lista = await candidato.get('/candidaturas').expect(200);
+    expect(lista.body).toContainEqual(
+      expect.objectContaining({ id, conversaIniciada: true }),
+    );
+
+    await mongo.collection('mensagens_candidatura').insertMany(
+      Array.from({ length: 51 }, (_, i) => ({
+        _id: new Types.ObjectId(),
+        candidaturaId: candidatura.insertedId,
+        party: 'company',
+        envioId: randomUUID(),
+        text: 'Mensagem de paginação ' + i,
+        enviadaEm: new Date(),
+      })),
+    );
+    const recente = await recrutador.get(url).expect(200);
+    expect(recente.body.mensagens).toHaveLength(50);
+    expect(recente.body.antesDe).toEqual(recente.body.mensagens[0].id);
+    const anteriores = await recrutador
+      .get(url)
+      .query({ antesDe: recente.body.antesDe })
+      .expect(200);
+    expect(anteriores.body.mensagens).toHaveLength(3);
+    expect(anteriores.body.antesDe).toBeNull();
+    expect(anteriores.body.mensagens[0].id).toBe(enviadas[0].body.id);
+
+    await recrutador
+      .patch(status)
+      .send({
+        statusAnterior: 'Selecionada para entrevista',
+        status: 'Processo encerrado',
+      })
+      .expect(200);
+    const encerrada = await candidato.get(url).expect(200);
+    expect(encerrada.body).toMatchObject({
+      status: 'Processo encerrado',
+      disponivel: true,
+      podeEnviar: false,
+    });
+    await recrutador
+      .post(url)
+      .send({ ...pergunta, envioId: randomUUID() })
+      .expect(409);
+    await candidato
+      .post(url)
+      .send({ ...resposta, envioId: randomUUID() })
+      .expect(409);
+    await recrutador.post(url).send(pergunta).expect(201, enviadas[0].body);
+    await outro.get(url).expect(404);
   }, 30_000);
 
   it('guarda e substitui anexos privados do perfil no GridFS', async () => {

@@ -83,3 +83,7 @@ Consulte o cálculo, o significado das pendências e as rotas privadas no [guia 
 ## Candidaturas
 
 O [guia de candidaturas](docs/candidaturas.md) cobre o envio, a triagem, os status e o acesso ao currículo anexado.
+
+## Mensagens
+
+O [guia de mensagens](docs/mensagens.md) explica como a empresa inicia a conversa e como os participantes consultam o histórico.

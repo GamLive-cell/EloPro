@@ -14,7 +14,7 @@
 3. Abra **Ver perfil** para consultar os dados que o profissional enviou, incluindo o currículo caso tenha anexado um.
 4. Use **Alterar status** ou **Selecionar para entrevista**. As situações disponíveis são **Enviada**, **Em análise**, **Selecionada para entrevista** e **Processo encerrado**. O profissional vê a situação atual ao abrir o histórico novamente.
 
-Encerrar a vaga impede novas candidaturas e mantém as recebidas acessíveis para triagem. As mensagens continuam restritas ao navegador onde foram escritas.
+Encerrar a vaga impede novas candidaturas e mantém as recebidas acessíveis para triagem. A empresa pode iniciar uma conversa após selecionar o profissional para entrevista. [Mensagens](mensagens.md).
 
 ## Rotas e permissões
 

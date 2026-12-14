@@ -19,12 +19,28 @@ import { calcularMatch, perfilComparavel } from '../vagas/elopro-match';
 import { VagasService } from '../vagas/vagas.service';
 import type { AtualizarStatusDto } from './candidatura.dto';
 import { Candidatura, type PerfilEnviado } from './candidatura.schema';
+import { MensagemCandidatura } from './mensagem-candidatura.schema';
+
+export function filtroTitular(conta: ContaAtual) {
+  return conta.tipo === TipoConta.Empresa
+    ? { empresaId: conta.id }
+    : { candidatoId: conta.id };
+}
+
+export function idCandidatura(id: string) {
+  if (!isObjectIdOrHexString(id))
+    throw new BadRequestException('Candidatura inválida.');
+  return id;
+}
 
 const dataLocal = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Sao_Paulo',
 });
 
-function apresentar(candidatura: Candidatura & { _id: Types.ObjectId }) {
+function apresentar(
+  candidatura: Candidatura & { _id: Types.ObjectId },
+  conversaIniciada?: boolean,
+) {
   const id = candidatura._id.toHexString();
   const { curriculo } = candidatura;
   return {
@@ -34,6 +50,7 @@ function apresentar(candidatura: Candidatura & { _id: Types.ObjectId }) {
     date: dataLocal.format(candidatura.createdAt),
     status: candidatura.status,
     updatedAt: candidatura.updatedAt.toISOString(),
+    conversaIniciada,
     applicant: {
       ...candidatura.perfil,
       resume: curriculo
@@ -83,6 +100,8 @@ export class CandidaturasService implements OnModuleInit {
   constructor(
     @InjectModel(Candidatura.name)
     private readonly candidaturas: Model<Candidatura>,
+    @InjectModel(MensagemCandidatura.name)
+    private readonly mensagens: Model<MensagemCandidatura>,
     private readonly vagas: VagasService,
     private readonly engenheiros: EngenheirosService,
     private readonly arquivos: ArquivosPerfilService,
@@ -94,11 +113,21 @@ export class CandidaturasService implements OnModuleInit {
 
   async listar(conta: ContaAtual) {
     const rows = await this.candidaturas
-      .find(this.filtroTitular(conta))
+      .find(filtroTitular(conta))
       .sort({ createdAt: -1, _id: -1 })
       .lean()
       .exec();
-    return rows.map(apresentar);
+    if (!rows.length) return [];
+    const ids = await this.mensagens
+      .distinct('candidaturaId', {
+        candidaturaId: { $in: rows.map((row) => row._id) },
+        party: 'company',
+      })
+      .exec();
+    const iniciadas = new Set(ids.map((id) => id.toHexString()));
+    return rows.map((row) =>
+      apresentar(row, iniciadas.has(row._id.toHexString())),
+    );
   }
 
   async enviar(conta: ContaAtual, vagaId: string) {
@@ -111,7 +140,11 @@ export class CandidaturasService implements OnModuleInit {
     const candidatoId = new Types.ObjectId(conta.id);
     const filtro = { candidatoId, vagaId };
     const existente = await this.candidaturas.findOne(filtro).lean().exec();
-    if (existente) return { criada: false, candidatura: apresentar(existente) };
+    if (existente)
+      return {
+        criada: false,
+        candidatura: await this.apresentarComConversa(existente),
+      };
 
     const [perfil, oportunidade] = await Promise.all([
       this.engenheiros.findProfile(conta.id),
@@ -146,7 +179,7 @@ export class CandidaturasService implements OnModuleInit {
         curriculo,
         match: calcularMatch(vaga, perfil),
       });
-      return { criada: true, candidatura: apresentar(criada) };
+      return { criada: true, candidatura: apresentar(criada, false) };
     } catch (error) {
       const atual = await this.candidaturas
         .findOne(filtro)
@@ -160,13 +193,17 @@ export class CandidaturasService implements OnModuleInit {
       ) {
         await this.arquivos.remover({ curriculo });
       }
-      if (atual) return { criada: false, candidatura: apresentar(atual) };
+      if (atual)
+        return {
+          criada: false,
+          candidatura: await this.apresentarComConversa(atual),
+        };
       throw error;
     }
   }
 
   async alterarStatus(conta: ContaAtual, id: string, dto: AtualizarStatusDto) {
-    const filtro = { _id: this.idValido(id), empresaId: conta.id };
+    const filtro = { _id: idCandidatura(id), empresaId: conta.id };
     if (dto.status !== dto.statusAnterior) {
       const resultado = await this.candidaturas
         .findOneAndUpdate(
@@ -176,11 +213,11 @@ export class CandidaturasService implements OnModuleInit {
         )
         .lean()
         .exec();
-      if (resultado) return apresentar(resultado);
+      if (resultado) return this.apresentarComConversa(resultado);
     }
     const atual = await this.candidaturas.findOne(filtro).lean().exec();
     if (!atual) throw new NotFoundException('Candidatura não encontrada.');
-    if (atual.status === dto.status) return apresentar(atual);
+    if (atual.status === dto.status) return this.apresentarComConversa(atual);
     throw new ConflictException(
       'O status foi atualizado em outra sessão. Confira o status atual e tente novamente.',
     );
@@ -189,8 +226,8 @@ export class CandidaturasService implements OnModuleInit {
   async baixarCurriculo(conta: ContaAtual, id: string) {
     const candidatura = await this.candidaturas
       .findOne({
-        _id: this.idValido(id),
-        ...this.filtroTitular(conta),
+        _id: idCandidatura(id),
+        ...filtroTitular(conta),
       })
       .select('curriculo')
       .lean()
@@ -204,16 +241,14 @@ export class CandidaturasService implements OnModuleInit {
     );
   }
 
-  private filtroTitular(conta: ContaAtual) {
-    return conta.tipo === TipoConta.Empresa
-      ? { empresaId: conta.id }
-      : { candidatoId: conta.id };
-  }
-
-  private idValido(id: string) {
-    if (!isObjectIdOrHexString(id))
-      throw new BadRequestException('Candidatura inválida.');
-    return id;
+  private async apresentarComConversa(
+    candidatura: Candidatura & { _id: Types.ObjectId },
+  ) {
+    const iniciou = await this.mensagens.exists({
+      candidaturaId: candidatura._id,
+      party: 'company',
+    });
+    return apresentar(candidatura, !!iniciou);
   }
 
   private verificarVagaAberta(aberta: boolean) {
