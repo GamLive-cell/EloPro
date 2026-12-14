@@ -51,7 +51,7 @@
     <div class="section-heading">
       <div>
         <h2 id="vagas" #results tabindex="-1">Vagas</h2>
-        <p role="status">{{jobs().length}} {{jobs().length===1?'vaga':'vagas'}} na demonstração{{activeArea()?' · '+activeArea():''}}</p>
+        <p role="status" [hidden]="store.jobsLoading()">{{jobs().length}} {{jobs().length===1?'vaga aberta':'vagas abertas'}}{{activeArea()?' · '+activeArea():''}}</p>
       </div>
       @if (hasFilters()) {<button class="text-link clear-search" type="button" (click)="browseArea('')">Limpar busca</button>}
     </div>
@@ -79,12 +79,12 @@
                 @if (job.certifications.length) {<li>{{job.certifications.join(', ')}}</li>}
               </ul>
               @if (job.skills.length) {<p><strong>Desejável</strong> {{job.skills.join(', ')}}</p>}
-              <a class="public-button primary" routerLink="/cadastro/engenheiro" [queryParams]="{vaga:job.id}">Criar perfil para se candidatar <span aria-hidden="true">→</span></a>
+              <a class="public-button primary" [routerLink]="['/engenheiro/oportunidades',job.id]">Abrir vaga <span aria-hidden="true">→</span></a>
             </div>
           </div>
         </details>
       } @empty {
-        <p class="no-vacancies">Nenhuma vaga corresponde à busca. Tente outra palavra ou escolha todos os estados.</p>
+        <p class="no-vacancies">{{store.jobsLoading()?'Carregando vagas…':store.publicJobsError() || (hasFilters()?'Nenhuma vaga corresponde à busca.':'Nenhuma vaga aberta no momento.')}}</p>
       }
     </div>
   </section>

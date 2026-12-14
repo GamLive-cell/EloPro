@@ -33,6 +33,19 @@ export function signedInAccount(role: AccountRole, completeProfile = false): Can
       if (!account) return router.createUrlTree(['/entrar'], {queryParams: {continuar}});
       if (account.role !== role) return router.parseUrl(accountHome(account.role));
       await store.loadProfile(account);
+      const id=route.paramMap.get('job');
+      if(role==='company'){
+        await store.loadCompanyJobs(account);
+        const job=store.managedJobs().find(row=>row.id===id);
+        if(id&&(!job||!job.open&&/(editar|encerrar)/.test(state.url))){
+          return router.createUrlTree(['/empresa/vagas'], {queryParams:{feedback:'vaga-indisponivel'}});
+        }
+      }else{
+        const disponivel=await store.loadJobs(completeProfile?id??undefined:undefined);
+        if(completeProfile&&(!disponivel||!id||!store.job(id)?.open)){
+          return router.createUrlTree(['/engenheiro/oportunidades'], {queryParams:{feedback:'vaga-indisponivel'}});
+        }
+      }
       if (completeProfile && store.needsEngineerProfile()) {
         return router.createUrlTree(['/engenheiro/perfil'], {
           queryParams: {vaga: route.paramMap.get('job'), feedback: 'complete-perfil'},
@@ -45,12 +58,16 @@ export function signedInAccount(role: AccountRole, completeProfile = false): Can
   };
 }
 
-export const browseOpportunities: CanActivateFn = async () => {
+export const browseOpportunities: CanActivateFn = async route => {
+  const router=inject(Router);
   const session = inject(AccountSession);
   const store = inject(RecruitmentStore);
   try {
     const account = await session.restore();
     if (account?.role === 'engineer') await store.loadProfile(account);
-  } catch { /* Public vacancies are available during an API outage. */ }
+  } catch { /* The catalog does not require a session. */ }
+  const id=route.paramMap.get('job');
+  const loaded=await store.loadJobs(id??undefined);
+  if(id&&!loaded)return router.createUrlTree(['/engenheiro/oportunidades'], {queryParams:{feedback:'vaga-indisponivel'}});
   return true;
 };

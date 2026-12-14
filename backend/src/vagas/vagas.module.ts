@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { EmpresasModule } from '../empresas/empresas.module';
+import { Vaga, VagaSchema } from './vaga.schema';
+import { VagasController } from './vagas.controller';
+import { VagasService } from './vagas.service';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: Vaga.name, schema: VagaSchema }]),
+    EmpresasModule,
+  ],
+  controllers: [VagasController],
+  providers: [VagasService],
+})
+export class VagasModule {}

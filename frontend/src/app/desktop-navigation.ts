@@ -79,7 +79,7 @@ export class DesktopNavigation {
   protected readonly links=computed(()=>{
     if(this.role()==='company'){
       const selected=this.store.job(this.jobId()??'');
-      const job=selected?.managed?selected:this.store.jobs().find(job=>job.managed&&job.open);
+      const job=selected?.managed?selected:this.store.managedJobs().find(job=>job.open);
       return [
         {key:'c-dashboard', label:'Visão geral', url:'/empresa', icon:'home'},
         {key:'c-jobs', label:'Gerenciar vagas', url:'/empresa/vagas', icon:'job'},

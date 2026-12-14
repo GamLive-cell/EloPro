@@ -67,7 +67,7 @@ export class Conversations {
   }
 
   available(application:Application):boolean {
-    return !!this.store.job(application.jobId)?.managed&&(application.status===selectedStatus||this.thread(application).length>0);
+    return !!this.store.historyJob(application)&&(application.status===selectedStatus||this.thread(application).length>0);
   }
 
   belongsToEngineer(application:Application):boolean {
@@ -78,9 +78,9 @@ export class Conversations {
   }
 
   room(jobId:string,key:string,party:ConversationParty){
-    const job=this.store.job(jobId);
     const application=this.store.applications().find(row=>row.jobId===jobId&&row.candidateKey===key);
-    if(!job||!application||!this.available(application)||party==='engineer'&&!this.belongsToEngineer(application))return undefined;
+    const job=application&&this.store.historyJob(application);
+    if(!job||!application||party==='company'&&!this.store.managedJobs().some(row=>row.id===jobId)||!this.available(application)||party==='engineer'&&!this.belongsToEngineer(application))return undefined;
     const messages=this.thread(application).sort((a,b)=>a.timestamp-b.timestamp||a.id.localeCompare(b.id));
     const closed=application.status==='Processo encerrado';
     return {job,application,messages,closed,canSend:!closed&&(party==='company'||messages.some(message=>message.party==='company'))};

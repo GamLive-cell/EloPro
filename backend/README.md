@@ -23,7 +23,7 @@ O `.env.local` tem prioridade sobre o `.env`. Variáveis definidas no ambiente d
 | `PORT`        | `3000`                      | Porta HTTP da API                           |
 | `APP_PUBLIC_ORIGIN` | `http://127.0.0.1:4200` | Origem do Angular usada nos links por e-mail |
 
-O banco e as coleções são preparados conforme os módulos passam a usá-los. O ambiente local usa as coleções `contas`, `sessoes`, `tokens_email`, `engenheiros` e `empresas`.
+O banco e as coleções são preparados conforme os módulos passam a usá-los. O ambiente local usa as coleções `contas`, `sessoes`, `tokens_email`, `engenheiros`, `empresas` e `vagas`.
 
 ## Conferir a conexão
 
@@ -67,3 +67,7 @@ O [guia de verificação](docs/verificacao-de-email.md) explica como configurar 
 ## Recuperação de senha
 
 O [guia de recuperação](docs/recuperacao-de-senha.md) documenta a redefinição pelo link enviado pelo Brevo.
+
+## Vagas
+
+O [guia de vagas](docs/vagas.md) explica a publicação, o catálogo público e a gestão por empresa.

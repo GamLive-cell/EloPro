@@ -78,6 +78,7 @@ export interface Job {
 
 export interface Application {
   jobId: string;
+  job?: Job;
   candidateKey: string;
   date: string;
   status: Status;

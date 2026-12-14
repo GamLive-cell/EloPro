@@ -522,6 +522,134 @@ describe('Contas e login (e2e)', () => {
     }
   });
 
+  it('publica vagas reais, separa o catálogo da gestão e limita alterações à empresa titular', async () => {
+    const servidor = app.getHttpServer();
+    const recrutador = request.agent(servidor);
+    const concorrente = request.agent(servidor);
+    const candidato = request.agent(servidor);
+    const outraEmpresa = { ...empresa, email: 'outra-empresa@example.com' };
+    await request(servidor)
+      .post('/auth/cadastro')
+      .set('X-Forwarded-For', '192.0.2.50')
+      .send(outraEmpresa)
+      .expect(201);
+    for (const [cliente, email] of [
+      [recrutador, empresa.email],
+      [concorrente, outraEmpresa.email],
+      [candidato, engenheiro.email],
+    ] as const) {
+      await cliente
+        .post('/auth/login')
+        .set('X-Forwarded-For', '192.0.2.50')
+        .send({ email, senha })
+        .expect(200);
+    }
+
+    const publicacaoId = randomUUID();
+    const dados = {
+      title: 'Engenheiro de Automação',
+      description: 'Implantação de sistemas industriais.',
+      duties: 'Acompanhar a manutenção e registrar testes.',
+      city: 'Camaçari',
+      state: 'BA',
+      mode: 'Híbrido',
+      education: 'Engenharia Elétrica',
+      level: 'Pleno',
+      min: 24,
+      salaryMin: 6000.5,
+      salaryMax: 8000,
+      certifications: ['NR-10'],
+      skills: ['Automação industrial'],
+      considerMove: true,
+    };
+    const visitante = request(servidor);
+    await visitante.get('/vagas').expect(200, []);
+    await visitante.get('/vagas/minhas').expect(401);
+    await candidato.get('/vagas/minhas').expect(403);
+    await visitante
+      .post('/vagas')
+      .send({ ...dados, publicacaoId })
+      .expect(401);
+    await candidato
+      .post('/vagas')
+      .send({ ...dados, publicacaoId })
+      .expect(403);
+    await recrutador
+      .post('/vagas')
+      .send({ ...dados, publicacaoId, state: 'AB' })
+      .expect(400);
+    await recrutador
+      .post('/vagas')
+      .send({ ...dados, publicacaoId, title: '  ' })
+      .expect(400);
+    await recrutador
+      .post('/vagas')
+      .send({ ...dados, publicacaoId, salaryMax: 100 })
+      .expect(400);
+    await recrutador
+      .post('/vagas')
+      .send({ ...dados, publicacaoId, company: 'Terceiros' })
+      .expect(400);
+
+    const publicados = await Promise.all([
+      recrutador
+        .post('/vagas')
+        .send({ ...dados, publicacaoId })
+        .expect(201),
+      recrutador
+        .post('/vagas')
+        .send({ ...dados, publicacaoId })
+        .expect(201),
+    ]);
+    expect(publicados[0].body).toMatchObject({
+      id: publicacaoId,
+      managed: true,
+      open: true,
+    });
+    expect(publicados[1].body.id).toBe(publicacaoId);
+    expect(await mongo.collection('vagas').countDocuments()).toBe(1);
+    const catalogo = await visitante.get('/vagas').expect(200);
+    expect(catalogo.body).toHaveLength(1);
+    expect(catalogo.body[0]).toMatchObject({
+      ...dados,
+      id: publicacaoId,
+      managed: false,
+      context: 'Automação industrial',
+    });
+    expect(catalogo.body[0]).not.toHaveProperty('contaId');
+    expect(catalogo.body[0]).not.toHaveProperty('emailContato');
+
+    await concorrente.get('/vagas/minhas').expect(200, []);
+    await concorrente
+      .put('/vagas/' + publicacaoId)
+      .send(dados)
+      .expect(404);
+    await concorrente.patch('/vagas/' + publicacaoId + '/encerrar').expect(404);
+    const { salaryMin: _minimo, salaryMax: _maximo, ...semFaixa } = dados;
+    const atualizado = await recrutador
+      .put('/vagas/' + publicacaoId)
+      .send({ ...semFaixa, city: 'Betim', state: 'MG' })
+      .expect(200);
+    expect(atualizado.body).not.toHaveProperty('salaryMin');
+    expect(atualizado.body).not.toHaveProperty('salaryMax');
+    expect(
+      (await visitante.get('/vagas/' + publicacaoId).expect(200)).body,
+    ).toMatchObject({ city: 'Betim', state: 'MG' });
+    await recrutador.patch('/vagas/' + publicacaoId + '/encerrar').expect(200);
+    await recrutador.patch('/vagas/' + publicacaoId + '/encerrar').expect(200);
+    await visitante.get('/vagas').expect(200, []);
+    expect(
+      (await visitante.get('/vagas/' + publicacaoId).expect(200)).body.open,
+    ).toBe(false);
+    expect(
+      (await recrutador.get('/vagas/minhas').expect(200)).body[0],
+    ).toMatchObject({ id: publicacaoId, open: false });
+    await recrutador
+      .put('/vagas/' + publicacaoId)
+      .send(dados)
+      .expect(409);
+  });
+
   it('redefine uma senha por link sem indicar quais contas existem e encerra as sessões anteriores', async () => {
     const servidor = app.getHttpServer();
     const emitir = (email: string) =>

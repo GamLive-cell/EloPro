@@ -3,6 +3,8 @@
     <ng-container [ngTemplateOutlet]="accountForm" [ngTemplateOutletContext]="{$implicit:mobileSignup()}" />
   } @else if (page()==='e-profile') {
     <ng-container [ngTemplateOutlet]="engineerProfile" />
+  } @else if (job() && (page()==='e-detail'||page()==='c-view')) {
+    <ng-container [ngTemplateOutlet]="vacancyDetails" [ngTemplateOutletContext]="{$implicit:job(), role:s.role}" />
   } @else if (!compact()) {
     <main class="desktop" [style.zoom]="zoom()" [style.background]="s.bg" [attr.aria-label]="title()">
       <div class="surface" [attr.inert]="isModal()?'':null">
@@ -52,7 +54,7 @@
       <div [attr.inert]="isModal()?'':null">
         <header class="compact-header">
           <div class="compact-brand"><elo-brand [inverse]="true" /></div>
-          @if (s.role) { <span>Demonstração</span> }
+          @if (s.role) { <span>{{s.role==='company'?'Área da empresa':'Área do engenheiro'}}</span> }
         </header>
         <section class="compact-body">
           <h1>{{page()==='e-opps'?'Oportunidades':title()}}</h1>
@@ -142,9 +144,11 @@
       </div>
     }
   }
-  @if (error() || (notice()==='perfil-salvo' && (page()==='e-opps'||page()==='e-detail'))) {
-    <div [attr.role]="error()?'alert':'status'" class="toast" [class.error]="error()" [class.app-toast]="compact() && s.role">
-      {{error()||'Perfil profissional salvo.'}}
+  @if (error() || vacancyError() || notice()==='vaga-indisponivel' || ['perfil-salvo','publicada','editada','encerrada'].includes(notice())) {
+    <div [attr.role]="error()||vacancyError()||notice()==='vaga-indisponivel'?'alert':'status'" class="toast" [class.error]="error()||vacancyError()||notice()==='vaga-indisponivel'" [class.app-toast]="compact() && s.role">
+      {{error()||vacancyError()||
+        (notice()==='vaga-indisponivel'?'Esta vaga está indisponível.':notice()==='publicada'?'Vaga publicada.':
+        notice()==='editada'?'Vaga atualizada.':notice()==='encerrada'?'Vaga encerrada.':'Perfil profissional salvo.')}}
     </div>
   }
 } @else if (scene()===undefined) {
@@ -226,6 +230,68 @@
   <a class="compact-action recruiter-message-link" [routerLink]="['/empresa/vagas',application.jobId,'triagem',application.candidateKey,'mensagens']">
     {{application.status==='Processo encerrado'?'Ver conversa':'Enviar mensagem'}} <span aria-hidden="true">→</span>
   </a>
+</ng-template>
+
+<ng-template #vacancyDetails let-v let-role="role">
+  <div class="profile-shell" [class.compact-profile]="compact()">
+    @if (compact()) {
+      <elo-mobile-navigation [role]="role" [active]="activeMobileTab()" (choose)="openMobileTab($event)" />
+    } @else {
+      <elo-desktop-navigation [role]="role" [active]="activeNav()" [jobId]="v.id" [fitViewport]="true" />
+    }
+    <div class="profile-workspace">
+      <header class="profile-top">
+        <a class="profile-mobile-brand" routerLink="/" aria-label="EloPro, página inicial"><elo-brand [inverse]="true" /></a>
+        <span class="profile-desktop-title">{{role==='company'?'Área da empresa':'Área do engenheiro'}}</span>
+      </header>
+      <main class="profile-main" aria-labelledby="vacancy-title" eloTabSwipe (tabSwipe)="swipeTab($event)">
+        <a class="compact-action" [routerLink]="role==='company'?'/empresa/vagas':'/engenheiro/oportunidades'">Voltar às vagas</a>
+        <header class="profile-heading vacancy-heading">
+          <h1 id="vacancy-title">{{v.title}}</h1>
+          <p>{{v.company}} · {{v.city}}, {{v.state}} · {{v.mode}}</p>
+        </header>
+        <div class="profile-layout">
+          <div class="profile-sections">
+            <section class="profile-panel vacancy-information" aria-labelledby="vacancy-description">
+              <h2 id="vacancy-description">Descrição</h2>
+              <p>{{v.description}}</p>
+              <h2>Responsabilidades</h2>
+              <p>{{v.duties}}</p>
+            </section>
+            @if (role==='engineer' && store.savedEngineer() && matchData(); as result) {
+              <ng-container [ngTemplateOutlet]="comparison" [ngTemplateOutletContext]="{result:result,employer:false,mobile:true}" />
+              <a class="compact-action" [routerLink]="['/engenheiro/oportunidades',v.id,'match']">Entenda o EloPro Match</a>
+            } @else {
+              <section class="profile-panel vacancy-information" aria-labelledby="vacancy-requirements">
+                <h2 id="vacancy-requirements">Requisitos</h2>
+                <p>{{v.education}} · {{v.level}} · pelo menos {{v.min}} {{v.min===1?'mês':'meses'}} de experiência</p>
+                @if (v.certifications.length) { <p><strong>Certificações obrigatórias</strong><br>{{v.certifications.join(', ')}}</p> }
+                @if (v.skills.length) { <p><strong>Habilidades desejáveis</strong><br>{{v.skills.join(', ')}}</p> }
+              </section>
+            }
+          </div>
+          <aside class="profile-panel vacancy-information">
+            <h2>{{v.open?'Vaga aberta':'Vaga encerrada'}}</h2>
+            <p>{{salaryRange(v)}}<br>Publicada em {{dateLabel(v.published)}}</p>
+            @if (v.companyDescription) { <h2>Sobre a empresa</h2><p>{{v.companyDescription}}</p> }
+            <div class="compact-actions">
+              @if (role==='company') {
+                @if (v.open) {
+                  <button class="compact-action" type="button" (click)="freshEdit()">Editar vaga</button>
+                  <a class="compact-action" [routerLink]="['/empresa/vagas',v.id,'encerrar']">Encerrar vaga</a>
+                }
+                <a class="compact-action primary" [routerLink]="['/empresa/vagas',v.id,'triagem']">Acompanhar candidaturas</a>
+              } @else if (sent(v.id)) {
+                <a class="compact-action" routerLink="/engenheiro/candidaturas">Acompanhar candidaturas</a>
+              } @else if (v.open) {
+                <a class="compact-action primary" [routerLink]="['/engenheiro/oportunidades',v.id,'candidatura']">Candidatar-me</a>
+              }
+            </div>
+          </aside>
+        </div>
+      </main>
+    </div>
+  </div>
 </ng-template>
 
 <ng-template #engineerProfile>

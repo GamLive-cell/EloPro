@@ -6,7 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, of, startWith, switchMap } from 'rxjs';
 import { Results, ApplicationRow, CandidateRow, JobRow, TableAction } from './results';
 import {
-  Candidate, CERTS, Company, DEFAULT_DESCRIPTION, DEFAULT_DUTIES, ENGINEERING_DEGREES, Engineer, Job,
+  Candidate, CERTS, Company, ENGINEERING_DEGREES, Engineer,
   JOB_MODES, LEVELS, Level, Mode, SKILLS, STATES, STATUSES, Status, clean, dateLabel, initials, match, money, salaryRange,
 } from './recruitment';
 import { Field, Ink, Item, Scene, SceneAction, Tags } from './scene.model';
@@ -35,7 +35,6 @@ import { EmailVerificationBanner } from './email-verification-banner';
 
 type Answer = string | boolean | string[];
 const UF = /^[A-Z]{2}$/;
-const ISO_DATE=()=>new Date().toISOString().slice(0,10);
 const digits=(value:string)=>value.replace(/[^\d]/g,'');
 const salaryLabel='Pretensão salarial mensal';
 const inputMasks: Partial<Record<string,(value:string)=>string>>={
@@ -95,9 +94,12 @@ export class ScenePage {
   private readonly params=toSignal(this.route.paramMap,{initialValue:this.route.snapshot.paramMap});
   private readonly query=toSignal(this.route.queryParamMap,{initialValue:this.route.snapshot.queryParamMap});
   protected readonly page=computed(()=>String(this.routeData()['key']??'landing'));
-  protected readonly jobId=computed(()=>this.params().get('job')??'utilities');
+  protected readonly jobId=computed(()=>this.params().get('job')??this.store.managedJobs().find(job=>job.open)?.id??'');
   protected readonly personKey=computed(()=>this.params().get('person')??'mariana');
   protected readonly job=computed(()=>this.store.job(this.jobId()));
+  protected readonly dateLabel=dateLabel;
+  protected readonly salaryRange=salaryRange;
+  protected freshEdit(){this.store.draft.set(null);this.navigate('c-edit');}
   protected readonly person=computed(()=>this.store.candidate(this.personKey(),this.jobId()));
   protected readonly selectedApplication=computed(()=>this.job()?.managed?this.store.applications().find(a=>a.jobId===this.jobId()&&a.candidateKey===this.personKey()):undefined);
   protected readonly recruiterConversation=computed(()=>{
@@ -105,6 +107,8 @@ export class ScenePage {
     return this.page()==='c-person'&&application&&this.conversations.available(application)?application:undefined;
   });
   protected readonly notice=computed(()=>this.query().get('feedback')??'');
+  protected readonly vacancyError=computed(()=>
+    this.page()==='e-opps'?this.store.publicJobsError():this.page()==='c-jobs'?this.store.ownedJobsError():'');
   protected readonly isModal=computed(()=>immutableModalKeys.has(this.page()));
   protected readonly viewport=signal(window.innerWidth);
   protected readonly compact=computed(()=>this.viewport()<1024);
@@ -199,7 +203,8 @@ export class ScenePage {
     const next=this.navActions()[index];
     if(next)void this.act(next);
   }
-  protected readonly bodyCopy=computed(()=>(this.scene()?.compactCopy??[]).filter(t=>t.str!==this.title()&&t.size>=16).slice(0,18));
+  protected readonly bodyCopy=computed(()=>(this.scene()?.compactCopy??[]).filter(t=>t.str!==this.title()&&t.size>=16).slice(0,18)
+    .map(text=>this.page()==='c-jobs'?{...text,str:this.inkText({kind:'text',...text})}:text));
   protected readonly isPrimary=(ink:Ink)=>ink.fill==='#1D4ED8';
   protected get dialogTitle(){return this.scene()?.name.replace(/^[\d\w]+ · /,'')??'Confirmação';}
   protected readonly matchData=computed(()=>{
@@ -215,7 +220,7 @@ export class ScenePage {
   protected readonly managedRows=computed<JobRow[]>(()=>{
     const f=this.activeFilters();
     const term=clean(f['Buscar vaga']??'');
-    return this.store.jobs().filter(j=>j.managed&&(!term||clean(j.title+' '+j.context+' '+j.city).includes(term)))
+    return this.store.managedJobs().filter(j=>!term||clean(j.title+' '+j.context+' '+j.city).includes(term))
       .filter(j=>!f['Situação']||f['Situação']==='Todas'||f['Situação']===(j.open?'Aberta':'Encerrada'))
       .map(job=>({job,applications:this.store.applications().filter(a=>a.jobId===job.id).length}));
   });
@@ -225,7 +230,6 @@ export class ScenePage {
     const range=f['Faixa salarial']??'';
     return this.store.jobs().filter(j=>{
       if(!j.open)return false;
-      if(j.id==='controls'&&!term&&!STATES.includes(f['Estado']))return false;
       if(term&&!clean([j.title,j.company,j.context,j.city].join(' ')).includes(term))return false;
       if(STATES.includes(f['Estado'])&&j.state!==f['Estado'])return false;
       if(LEVELS.includes(f['Nível profissional'] as Level)&&j.level!==f['Nível profissional'])return false;
@@ -261,7 +265,7 @@ export class ScenePage {
     return list.sort((a,b)=>(b.score??-1)-(a.score??-1));
   });
   protected readonly applicationRows=computed<ApplicationRow[]>(()=>this.store.applications().flatMap(application=>{
-    const job=this.store.job(application.jobId);
+    const job=this.store.historyJob(application);
     return job&&this.conversations.belongsToEngineer(application)?[{job,application}]:[];
   }));
   protected readonly candidateConversations=computed(()=>this.applicationRows().filter(row=>this.conversations.available(row.application)));
@@ -360,24 +364,25 @@ export class ScenePage {
     }
     if(key.startsWith('c-publish')||key.startsWith('c-edit')){
       const draft=this.store.draft();
+      const target=key.startsWith('c-edit')?this.jobId():'nova';
       const prior=key.startsWith('c-edit')?this.job():undefined;
-      const base={...prior,...draft};
+      const base={...prior,...(draft?.target===target?draft.data:{})};
       if(key.endsWith('-req')){
         next['Formação exigida']=base.education??'Engenharia Elétrica';
         next['Nível profissional']=base.level??'Júnior';
-        next['Experiência industrial mínima em meses']=String(base.min??12);
-        next['Certificações obrigatórias']=base.certifications??['NR-10'];
-        next['Habilidades técnicas desejáveis']=base.skills??['Automação industrial','Comandos elétricos'];
+        next['Experiência industrial mínima em meses']=String(base.min??0);
+        next['Certificações obrigatórias']=base.certifications??[];
+        next['Habilidades técnicas desejáveis']=base.skills??[];
         next['Disponibilidade de mudança']=base.considerMove===false?'Sem preferência':'Considerar para trabalho presencial';
       }else{
-        next['Título da vaga']=base.title??'Engenheiro eletricista júnior';
-        next['Descrição']=base.description??DEFAULT_DESCRIPTION;
-        next['Responsabilidades']=base.duties??DEFAULT_DUTIES;
+        next['Título da vaga']=base.title??'';
+        next['Descrição']=base.description??'';
+        next['Responsabilidades']=base.duties??'';
         next['Cidade']=base.city??this.store.company().city;
         next['Estado']=base.state??this.store.company().state;
         next['Modalidade de trabalho']=base.mode??'Presencial';
-        next['Salário mínimo']=base.salaryMin!==undefined?money(base.salaryMin):prior?'':'R$ 5.500';
-        next['Salário máximo']=base.salaryMax!==undefined?money(base.salaryMax):prior?'':'R$ 7.000';
+        next['Salário mínimo']=base.salaryMin!==undefined?base.salaryMin.toLocaleString('pt-BR',{maximumFractionDigits:2}):'';
+        next['Salário máximo']=base.salaryMax!==undefined?base.salaryMax.toLocaleString('pt-BR',{maximumFractionDigits:2}):'';
       }
     }
     if(key==='c-status')next['Novo status']='Processo encerrado';
@@ -540,7 +545,7 @@ export class ScenePage {
     if(s)this.restoreForm(s,this.page());
     this.activeFilters.set({});this.currentPage.set(1);
   }
-  private sent(id:string){return !this.store.needsEngineerProfile()&&this.store.applications().some(a=>a.jobId===id&&a.candidateKey===this.store.applicantKey());}
+  protected sent(id:string){return !this.store.needsEngineerProfile()&&this.store.applications().some(a=>a.jobId===id&&a.candidateKey===this.store.applicantKey());}
 
   protected async persistEngineer(){
     if(this.busy()||this.readingPhoto())return;
@@ -627,34 +632,43 @@ export class ScenePage {
     if(maximum!==undefined&&!Number.isFinite(maximum))validation['Salário máximo']='Informe um valor em reais.';
     if(minimum!==undefined&&maximum!==undefined&&minimum>maximum)validation['Salário máximo']='O máximo deve ser igual ou maior que o mínimo.';
     if(!this.require(['Título da vaga','Descrição','Responsabilidades','Cidade','Estado','Modalidade de trabalho'],validation))return;
-    this.store.draft.set({title:v('Título da vaga'),description:v('Descrição'),duties:v('Responsabilidades'),city:v('Cidade'),
-      state:apiFormat(v('Estado')),mode:v('Modalidade de trabalho') as Mode,salaryMin:minimum,salaryMax:maximum});
+    const target=edit?this.jobId():'nova';
+    const draft=this.store.draft();
+    this.store.draft.set({
+      target, id:edit?target:draft?.target===target?draft.id:crypto.randomUUID(),
+      data:{title:v('Título da vaga'),description:v('Descrição'),duties:v('Responsabilidades'),city:v('Cidade'),
+        state:apiFormat(v('Estado')),mode:v('Modalidade de trabalho') as Mode,salaryMin:minimum,salaryMax:maximum},
+    });
     this.navigate(edit?'c-edit-req':'c-publish-req');
   }
-  private publish(edit:boolean){
+  private async publish(edit:boolean){
     const v=(l:string)=>this.fieldValue(l).trim();
     const months=Number(v('Experiência industrial mínima em meses'));
     if(!/^\d+$/.test(v('Experiência industrial mínima em meses'))||!Number.isSafeInteger(months)){
       this.require([],{ 'Experiência industrial mínima em meses':'Informe a experiência em meses inteiros.' });return;
     }
-    const d=this.store.draft(),existing=edit?this.job():undefined;
-    if(!d.title||!d.description||!d.duties||!d.city||!d.state||!d.mode){
+    const draft=this.store.draft();
+    const target=edit?this.jobId():'nova';
+    const d=draft?.target===target?draft.data:null;
+    if(!draft||!d?.title||!d.description||!d.duties||!d.city||!d.state||!d.mode){
       this.error.set('Conclua a primeira etapa antes de publicar.');return;
     }
-    const company=this.store.company();
-    const role=d.title.toLocaleLowerCase().includes('automação')?'Automação industrial':'Engenharia industrial';
-    const job: Job={
-      id:existing?.id??crypto.randomUUID(),title:d.title,description:d.description,duties:d.duties,city:d.city,state:d.state,mode:d.mode,
-      context:existing?.context??role,company:company.brand||this.store.accountFor('company')?.name||'Empresa',companyDescription:company.description,
-      education:v('Formação exigida'),level:v('Nível profissional') as Level,min:months,
-      salaryMin:d.salaryMin,salaryMax:d.salaryMax,certifications:this.tagValue('Certificações obrigatórias'),
-      skills:this.tagValue('Habilidades técnicas desejáveis'),considerMove:v('Disponibilidade de mudança')!=='Sem preferência',
-      published:existing?.published??ISO_DATE(),open:true,managed:true,
-    };
-    this.store.saveJob(job);
-    this.navigate(edit?'c-view':'c-jobs',{feedback:edit?'editada':'publicada'},job.id);
+    if(!this.require(['Formação exigida','Nível profissional']))return;
+    this.busy.set(true);
+    try {
+      const job=await this.store.saveJob(draft.id,{
+        title:d.title,description:d.description,duties:d.duties,city:d.city,state:d.state,mode:d.mode,
+        education:v('Formação exigida'),level:v('Nível profissional') as Level,min:months,
+        salaryMin:d.salaryMin,salaryMax:d.salaryMax,certifications:this.tagValue('Certificações obrigatórias'),
+        skills:this.tagValue('Habilidades técnicas desejáveis'),considerMove:v('Disponibilidade de mudança')!=='Sem preferência',
+      },edit);
+      this.navigate(edit?'c-view':'c-jobs',{feedback:edit?'editada':'publicada'},job.id);
+    } catch(error) {
+      this.error.set(describeApiError(error,'Não foi possível salvar a vaga.'));
+    } finally {
+      this.busy.set(false);
+    }
   }
-
   protected async submitLogin(event:Event){
     event.preventDefault();
     if(this.busy()||!this.require(['Senha'],this.verifyEmail('E-mail')))return;
@@ -695,7 +709,7 @@ export class ScenePage {
       }
       this.store.clearProfile();
       this.opening.play();
-      await this.router.navigate([profile],{queryParams:!company&&jobId&&this.store.job(jobId)?.open?{vaga:jobId}:{}});
+      await this.router.navigate([profile],{queryParams:!company&&jobId?{vaga:jobId}:{}});
     } catch(error) {
       this.error.set(describeApiError(error,'Não foi possível criar a conta. Revise os dados e tente novamente.'));
     } finally {
@@ -713,22 +727,39 @@ export class ScenePage {
     if(key==='c-profile'&&label==='Salvar perfil empresarial'){await this.persistCompany();return;}
     if((key==='c-publish'||key==='c-edit')&&label==='Continuar'){this.saveDraft(key==='c-edit');return;}
     if((key==='c-publish-req'||key==='c-edit-req')&&['Publicar oportunidade','Salvar alterações'].includes(label)){
-      this.publish(key==='c-edit-req');return;
+      await this.publish(key==='c-edit-req');return;
     }
     if(['Aplicar filtros','Buscar vagas','Filtrar'].includes(label)){this.captureFilters();return;}
     if(label==='Limpar'||label==='Limpar filtros'){this.clearFilters();return;}
     if(label==='Confirmar envio'){
-      const result=this.store.apply(this.jobId());
-      if(result==='closed'){this.error.set('Esta vaga está encerrada.');return;}
-      if(result==='email-required'){
-        void this.router.navigate([verificationPath],{queryParams:{continuar:this.router.url}});
-        return;
+      this.busy.set(true);
+      try {
+        const result=await this.store.apply(this.jobId());
+        if(result==='closed'){this.error.set('Esta vaga está encerrada.');return;}
+        if(result==='email-required'){
+          void this.router.navigate([verificationPath],{queryParams:{continuar:this.router.url}});
+          return;
+        }
+        if(result==='profile-required'){this.navigate('e-profile',{feedback:'complete-perfil',vaga:this.jobId()});return;}
+        this.navigate('e-apps',{feedback:'enviada'});
+      } catch(error) {
+        this.error.set(describeApiError(error,'Não foi possível consultar a vaga.'));
+      } finally {
+        this.busy.set(false);
       }
-      if(result==='profile-required'){this.navigate('e-profile',{feedback:'complete-perfil',vaga:this.jobId()});return;}
-      this.navigate('e-apps',{feedback:'enviada'});return;
+      return;
     }
     if(key==='c-close'&&label==='Encerrar vaga'){
-      this.store.closeJob(this.jobId());this.navigate('c-jobs',{feedback:'encerrada'});return;
+      this.busy.set(true);
+      try {
+        await this.store.closeJob(this.jobId());
+        this.navigate('c-jobs',{feedback:'encerrada'});
+      } catch(error) {
+        this.error.set(describeApiError(error,'Não foi possível encerrar a vaga.'));
+      } finally {
+        this.busy.set(false);
+      }
+      return;
     }
     if(key==='c-close'&&label==='Manter aberta'){this.navigate('c-view');return;}
     if((key==='e-match'&&label==='Entendi')||(key==='e-apply'&&label==='Revisar vaga')){this.navigate('e-detail');return;}
@@ -738,8 +769,8 @@ export class ScenePage {
       this.store.changeStatus(this.jobId(),this.personKey(),status);
       this.navigate('c-person',{feedback:'status'});return;
     }
-    if(label==='Publicar vaga')this.store.draft.set({});
-    if(label==='Editar vaga')this.store.draft.set({});
+    if(label==='Publicar vaga')this.store.draft.set(null);
+    if(label==='Editar vaga')this.store.draft.set(null);
     if(label==='Entenda o EloPro Match'){this.navigate('e-match');return;}
     if(label==='Abrir triagem de manutenção'){this.navigate('c-screen',{},'utilities');return;}
     if(label==='Candidatar-me'){this.navigate('e-apply');return;}
@@ -752,7 +783,7 @@ export class ScenePage {
     switch(a.action){
       case 'view-opportunity':this.navigate('e-detail',{},a.id);break;
       case 'view-job':this.navigate('c-view',{},a.id);break;
-      case 'edit-job':this.store.draft.set({});this.navigate('c-edit',{},a.id);break;
+      case 'edit-job':this.store.draft.set(null);this.navigate('c-edit',{},a.id);break;
       case 'screen-job':this.navigate('c-screen',{},a.id);break;
       case 'view-candidate':this.navigate('c-person',{},this.jobId(),a.id);break;
     }
@@ -769,6 +800,7 @@ export class ScenePage {
       'c-publish-req':'/empresa/vagas/nova/requisitos',
     };
     if(exact[key]){void this.router.navigate([exact[key]],{queryParams});return;}
+    if(key==='c-screen'&&!job){void this.router.navigate(['/empresa/vagas']);return;}
     const e='/engenheiro/oportunidades/',c='/empresa/vagas/';
     let url='';
     if(key.startsWith('e-detail-'))url=e+key.slice('e-detail-'.length);
@@ -800,6 +832,11 @@ export class ScenePage {
       if(s==='Engenharia Elétrica')return pending?'Complete seus dados':this.store.engineer().education;
     }
     if(s==='Vale do Cedro'&&x<100)return topTextFormat((this.store.company().brand||this.store.accountFor('company')?.name||'Perfil da empresa').replace(/^Indústria\s+/,''),19);
+    if(['e-opps','e-match','e-apply','c-jobs','c-publish','c-publish-req','c-edit','c-edit-req','c-close'].includes(key)
+      && s==='Dados de demonstração')return key.startsWith('c-')?'Área da empresa':'Área do engenheiro';
+    if(key==='e-opps'&&s==='Vagas, empresas e compatibilidades de demonstração.')return 'Vagas abertas publicadas pelas empresas.';
+    if(key==='c-jobs'&&s.startsWith('A vaga de automação'))return 'A vaga já aparece no catálogo de oportunidades.';
+    if(key==='c-jobs'&&s.startsWith('A vaga de manutenção'))return 'A vaga saiu do catálogo de oportunidades.';
     if(key==='e-opps'&&s==='3 oportunidades'){
       const count=this.opportunityResults().length;return count===1?'1 oportunidade':count+' oportunidades';
     }

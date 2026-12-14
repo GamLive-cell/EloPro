@@ -32,7 +32,7 @@ export class OverviewPage {
   protected readonly applications = computed(() => {
     return this.store.applications().filter(application => this.conversations.belongsToEngineer(application))
       .flatMap(application => {
-        const job = this.store.job(application.jobId);
+        const job = this.store.historyJob(application);
         return job ? [{application,job}] : [];
       }).sort((a,b) => b.application.date.localeCompare(a.application.date));
   });
@@ -41,7 +41,7 @@ export class OverviewPage {
     return STATUSES.map((status,index) => ({label:labels[index],value:this.applications().filter(row=>row.application.status===status).length}));
   });
   protected readonly featuredJob = computed(() => this.store.jobs().filter(job=>job.open).sort((a,b)=>b.published.localeCompare(a.published))[0]);
-  protected readonly companyJobs = computed(() => this.store.jobs().filter(job=>job.managed)
+  protected readonly companyJobs = computed(() => this.store.managedJobs().slice()
     .sort((a,b)=>b.published.localeCompare(a.published)).map(job => ({
       job, candidates:this.store.applications().filter(application=>application.jobId===job.id),
     })));

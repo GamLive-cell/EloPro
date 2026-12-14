@@ -19,7 +19,7 @@ const specialties = [
   styleUrl: './landing-page.css',
 })
 export class LandingPage {
-  private readonly store = inject(RecruitmentStore);
+  protected readonly store = inject(RecruitmentStore);
   private readonly results = viewChild<ElementRef<HTMLElement>>('results');
   private readonly filters = signal({term:'', state:'', area:''});
   protected readonly specialties = specialties;
@@ -46,6 +46,7 @@ export class LandingPage {
 
   constructor() {
     inject(OpeningAnimation).play(true);
+    void this.store.loadJobs();
   }
 
   protected search(event: Event) {

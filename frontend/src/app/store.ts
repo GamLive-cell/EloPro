@@ -1,6 +1,8 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { AccountSession, describeApiError, type AccountRole, type SessionAccount } from './account-session';
 import { ProfileApi } from './profile-api';
+import { JobsApi, type JobInput } from './jobs-api';
 import {
   Application, Candidate, Company, DEFAULT_COMPANY, DEFAULT_ENGINEER, DEMO_APPLICATIONS,
   DEMO_CANDIDATES, DEMO_JOBS, Engineer, Job, Status,
@@ -48,6 +50,13 @@ function submittedProfile(person:Engineer):NonNullable<Application['applicant']>
 export class RecruitmentStore {
   private readonly session=inject(AccountSession);
   private readonly api=inject(ProfileApi);
+  private readonly vacanciesApi=inject(JobsApi);
+  private readonly publicJobs=signal<Job[]>([]);
+  private readonly inspected=signal<Job|null>(null);
+  private readonly owned=signal<{accountId:string;jobs:Job[]}|null>(null);
+  readonly publicJobsError=signal('');
+  readonly jobsLoading=signal(false);
+  readonly ownedJobsError=signal('');
   private readonly data=signal(loadData());
   private readonly loaded=signal<LoadedProfile|null>(null);
   private readonly profile=computed(()=>{
@@ -60,9 +69,13 @@ export class RecruitmentStore {
   readonly company=computed(()=>this.savedCompany()??(this.accountFor('company')?{
     legalName:'',brand:'',cnpj:'',email:'',city:'',state:'',sector:'',description:'',
   }:DEFAULT_COMPANY));
-  readonly jobs=computed(()=>this.data().jobs);
+  readonly jobs=this.publicJobs.asReadonly();
+  readonly managedJobs=computed(()=>{
+    const owned=this.owned();
+    return owned&&owned.accountId===this.accountFor('company')?.id?owned.jobs:[];
+  });
   readonly applications=computed(()=>this.data().applications);
-  readonly draft=signal<Partial<Job>>({});
+  readonly draft=signal<{target:string;id:string;data:Partial<JobInput>}|null>(null);
   readonly needsEngineerProfile=computed(()=>{
     const person=this.savedEngineer();
     return !!this.accountFor('engineer')&&!(person?.personal&&person.schedule&&person.languages?.length&&person.skills.length);
@@ -103,7 +116,8 @@ export class RecruitmentStore {
 
   clearProfile() {
     this.loaded.set(null);
-    this.draft.set({});
+    this.owned.set(null);
+    this.draft.set(null);
   }
 
   private commit(next:Data) {
@@ -119,7 +133,56 @@ export class RecruitmentStore {
     return DEMO_CANDIDATES.find(c=>c.key===key);
   }
 
-  job(id:string): Job|undefined {return this.jobs().find(j=>j.id===id);}
+  job(id:string): Job|undefined {
+    const inspected=this.inspected();
+    return this.managedJobs().find(row=>row.id===id)??this.jobs().find(row=>row.id===id)??
+      (inspected?.id===id?inspected:undefined);
+  }
+
+  historyJob(application:Application):Job|undefined {
+    return this.job(application.jobId)??application.job??this.data().jobs.find(row=>row.id===application.jobId);
+  }
+
+  async loadJobs(id?:string):Promise<boolean> {
+    this.jobsLoading.set(true);
+    try {
+      const rows=await this.vacanciesApi.list();
+      this.publicJobs.set(rows);
+      if(id){
+        const selected=rows.find(row=>row.id===id)??await this.vacanciesApi.get(id);
+        this.inspected.set(selected);
+      }
+      this.publicJobsError.set('');
+      return true;
+    } catch(error) {
+      if(error instanceof HttpErrorResponse&&[400,404].includes(error.status))return false;
+      this.publicJobsError.set(describeApiError(error,'Não foi possível consultar as vagas.'));
+      return false;
+    } finally {
+      this.jobsLoading.set(false);
+    }
+  }
+
+  async loadCompanyJobs(account:SessionAccount) {
+    try {
+      const jobs=await this.vacanciesApi.list(true);
+      if(this.accountFor('company')?.id===account.id){
+        this.owned.set({accountId:account.id,jobs});
+        this.ownedJobsError.set('');
+      }
+    } catch(error) {
+      if(this.accountFor('company')?.id===account.id){
+        this.owned.set(null);
+        this.ownedJobsError.set(describeApiError(error,'Não foi possível consultar as vagas da empresa.'));
+      }
+    }
+  }
+
+  private rememberJob(job:Job, accountId:string) {
+    if(this.accountFor('company')?.id!==accountId)return;
+    this.owned.update(owned=>({accountId,jobs:[job,...(owned?.jobs??[]).filter(row=>row.id!==job.id)]}));
+    this.publicJobs.update(rows=>job.open?[{...job,managed:false},...rows.filter(row=>row.id!==job.id)]:rows.filter(row=>row.id!==job.id));
+  }
 
   isDemoProfile(): boolean {return !this.savedEngineer();}
 
@@ -172,25 +235,31 @@ export class RecruitmentStore {
     }
   }
 
-  saveJob(job:Job){
-    const existing=this.job(job.id);
-    const jobs=existing?this.jobs().map(row=>row.id===job.id?job:row):[job,...this.jobs()];
-    this.commit({...this.data(),jobs});
-    this.draft.set({});
+  async saveJob(id:string, input:JobInput, edit:boolean) {
+    const account=this.accountFor('company');
+    if(!account)throw new Error('Entre novamente para salvar a vaga.');
+    const job=await this.vacanciesApi.save(id,input,edit);
+    this.rememberJob(job,account.id);
+    this.draft.set(null);
+    return job;
   }
-  closeJob(id:string){
-    const job=this.job(id);
-    if(job?.managed&&job.open)this.saveJob({...job,open:false});
+
+  async closeJob(id:string) {
+    const account=this.accountFor('company');
+    if(!account)throw new Error('Entre novamente para encerrar a vaga.');
+    this.rememberJob(await this.vacanciesApi.close(id),account.id);
   }
-  apply(jobId:string): 'sent'|'already'|'closed'|'profile-required'|'email-required' {
-    if(!this.job(jobId)?.open)return 'closed';
+
+  async apply(jobId:string): Promise<'sent'|'already'|'closed'|'profile-required'|'email-required'> {
     const account=this.accountFor('engineer');
     if(!account||this.needsEngineerProfile())return 'profile-required';
     if(!account.emailVerified)return 'email-required';
-    const candidateKey=this.applicantKey();
+    const job=await this.vacanciesApi.get(jobId);
+    if(!job.open)return 'closed';
+    const candidateKey=account.id;
     if(this.applications().some(a=>a.candidateKey===candidateKey&&a.jobId===jobId))return 'already';
     const date=new Date().toISOString().slice(0,10);
-    const row:Application={jobId,candidateKey,date,status:'Enviada',applicant:submittedProfile(this.engineer())};
+    const row:Application={jobId,job,candidateKey,date,status:'Enviada',applicant:submittedProfile(this.engineer())};
     this.commit({...this.data(),applications:[row,...this.applications()]});
     return 'sent';
   }
