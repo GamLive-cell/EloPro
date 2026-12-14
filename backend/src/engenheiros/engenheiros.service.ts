@@ -26,6 +26,19 @@ import {
   type TipoAnexo,
 } from './arquivos-perfil.service';
 
+const camposTecnicos = [
+  'formacao',
+  'nivelProfissional',
+  'experienciaIndustrialMeses',
+  'certificacoes',
+  'habilidades',
+  'pretensaoSalarial',
+  'cidade',
+  'estado',
+  'disponibilidadeMudanca',
+] as const;
+export type PerfilTecnico = Pick<Engenheiro, (typeof camposTecnicos)[number]>;
+
 @Injectable()
 export class EngenheirosService implements OnModuleInit {
   constructor(
@@ -53,6 +66,14 @@ export class EngenheirosService implements OnModuleInit {
 
   findProfile(contaId: string) {
     return this.engenheiroModel.findOne({ contaId }).exec();
+  }
+
+  findTechnicalProfile(contaId: string) {
+    return this.engenheiroModel
+      .findOne({ contaId })
+      .select(camposTecnicos.join(' ') + ' -_id')
+      .lean<PerfilTecnico>()
+      .exec();
   }
 
   async saveProfile(

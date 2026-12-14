@@ -1,6 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { AccountSession, type AccountRole } from './account-session';
+import { AccountSession, type AccountRole, type SessionAccount } from './account-session';
 import { RecruitmentStore } from './store';
 
 export const accountHome = (role: AccountRole) => role === 'engineer' ? '/engenheiro' : '/empresa';
@@ -41,7 +41,11 @@ export function signedInAccount(role: AccountRole, completeProfile = false): Can
           return router.createUrlTree(['/empresa/vagas'], {queryParams:{feedback:'vaga-indisponivel'}});
         }
       }else{
-        const disponivel=await store.loadJobs(completeProfile?id??undefined:undefined);
+        const [disponivel]=await Promise.all([
+          store.loadJobs(completeProfile?id??undefined:undefined),
+          completeProfile&&id?store.loadMatch(account,id):
+            accountPathname(state.url)===accountHome('engineer')?store.loadMatch(account):undefined,
+        ]);
         if(completeProfile&&(!disponivel||!id||!store.job(id)?.open)){
           return router.createUrlTree(['/engenheiro/oportunidades'], {queryParams:{feedback:'vaga-indisponivel'}});
         }
@@ -62,12 +66,19 @@ export const browseOpportunities: CanActivateFn = async route => {
   const router=inject(Router);
   const session = inject(AccountSession);
   const store = inject(RecruitmentStore);
+  let engineer:SessionAccount|null=null;
   try {
     const account = await session.restore();
-    if (account?.role === 'engineer') await store.loadProfile(account);
+    if (account?.role === 'engineer') {
+      engineer=account;
+      await store.loadProfile(account);
+    }
   } catch { /* The catalog does not require a session. */ }
-  const id=route.paramMap.get('job');
-  const loaded=await store.loadJobs(id??undefined);
+  const id=route.paramMap.get('job')??undefined;
+  const [loaded]=await Promise.all([
+    store.loadJobs(id),
+    engineer?store.loadMatch(engineer,id):undefined,
+  ]);
   if(id&&!loaded)return router.createUrlTree(['/engenheiro/oportunidades'], {queryParams:{feedback:'vaga-indisponivel'}});
   return true;
 };

@@ -75,3 +75,7 @@ O [guia de vagas](docs/vagas.md) explica a publicação, o catálogo público e 
 ## Currículos e fotos
 
 O [guia de currículos e fotos](docs/curriculos-e-fotos.md) explica o envio, a persistência no MongoDB e o acesso aos arquivos do perfil.
+
+## EloPro Match
+
+Consulte o cálculo, o significado das pendências e as rotas privadas no [guia do EloPro Match](docs/elopro-match.md).

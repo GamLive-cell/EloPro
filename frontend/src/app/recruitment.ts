@@ -1,5 +1,6 @@
 import type { ResumeAttachment } from './resume-files';
 import type { PersonalProfile, SavedLanguage } from './profile-details';
+import type { MatchResult } from './elopro-match';
 
 export const LEVELS = ['Iniciante', 'Júnior', 'Pleno', 'Sênior'] as const;
 export type Level = typeof LEVELS[number];
@@ -83,6 +84,7 @@ export interface Application {
   date: string;
   status: Status;
   applicant?: Omit<Engineer, 'photo'|'id'|'profileKey'|'personal'>;
+  match?: MatchResult;
 }
 
 export const DEFAULT_ENGINEER: Engineer = {
@@ -178,4 +180,8 @@ export function match(job: Job, person: Engineer, score?: number) {
     else salary='Dentro da faixa';
   }
   return {score,required,desirable,pending,salary};
+}
+
+export function applicationMatch(job: Job, person: Candidate, application?: Application) {
+  return application?.match??match(job,person,job.id==='utilities'?person.sampleScore:undefined);
 }

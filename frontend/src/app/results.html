@@ -26,7 +26,13 @@
                   </td>
                   <td><span class="badge">{{row.job.level}}</span><p class="strong">{{salaryRange(row.job)}}</p></td>
                   <td><div class="certs">@for(cert of row.job.certifications;track cert){<span class="badge blue">{{cert}}</span>}</div><p>{{row.job.min}} meses de experiência</p></td>
-                  <td><ng-container [ngTemplateOutlet]="scoreBadge" [ngTemplateOutletContext]="{ $implicit:row.score }" /><p>{{dateLabel(row.job.published)}}</p></td>
+                  <td>
+                    <ng-container [ngTemplateOutlet]="scoreBadge" [ngTemplateOutletContext]="{ $implicit:row.comparison?.score }" />
+                    @if (row.comparison; as comparison) {
+                      <p class="match-pending-label" [class.warn-text]="comparison.pendingCount">{{pendingMatchLabel(comparison.pendingCount)}}</p>
+                    }
+                    <p>{{dateLabel(row.job.published)}}</p>
+                  </td>
                   <td class="action"><button type="button" class="outline arrow" (click)="activate.emit({action:'view-opportunity',id:row.job.id})">Ver detalhes<span aria-hidden="true">→</span></button></td>
                 </tr>
               }
@@ -89,7 +95,7 @@
               <tbody>
                 @for(row of people();track row.person.key){
                   @let person=row.person;
-                  @let evidence=match(j,person,row.score);
+                  @let evidence=applicationMatch(j,person,row.application);
                   <tr>
                     <td><div class="person"><span class="initials" aria-hidden="true">{{initials(person.name)}}</span><div><strong>{{person.name}}</strong><p>{{person.education}}</p></div></div></td>
                     <td><strong>{{person.level}}</strong><p>{{person.months}} meses</p></td>

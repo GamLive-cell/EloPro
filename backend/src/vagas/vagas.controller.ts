@@ -34,6 +34,23 @@ export class VagasController {
     return this.vagas.minhas(conta.id);
   }
 
+  @Can(ContaPolicy, 'engenheiro')
+  @Header('Cache-Control', 'no-store')
+  @Get('match')
+  listarMatches(@CurrentUser() conta: ContaAtual) {
+    return this.vagas.listarMatches(conta.id);
+  }
+
+  @Can(ContaPolicy, 'engenheiro')
+  @Header('Cache-Control', 'no-store')
+  @Get(':id/match')
+  detalharMatch(
+    @CurrentUser() conta: ContaAtual,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.vagas.detalharMatch(conta.id, id);
+  }
+
   @Public()
   @Header('Cache-Control', 'no-store')
   @Get(':id')

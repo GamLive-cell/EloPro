@@ -8,6 +8,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import type { ContaAtual } from '../auth/conta';
 import { EmpresasService } from '../empresas/empresas.service';
+import { EngenheirosService } from '../engenheiros/engenheiros.service';
+import {
+  calcularMatch,
+  camposVagaMatch,
+  perfilComparavel,
+} from './elopro-match';
 import type { EscreverVagaDto, PublicarVagaDto } from './vaga.dto';
 import { Vaga } from './vaga.schema';
 
@@ -46,6 +52,7 @@ export class VagasService {
   constructor(
     @InjectModel(Vaga.name) private readonly vagas: Model<Vaga>,
     private readonly empresas: EmpresasService,
+    private readonly engenheiros: EngenheirosService,
   ) {}
 
   async abertas() {
@@ -70,6 +77,39 @@ export class VagasService {
     const vaga = await this.vagas.findById(id).lean().exec();
     if (!vaga) throw new NotFoundException('Vaga não encontrada.');
     return apresentar(vaga);
+  }
+
+  async listarMatches(contaId: string) {
+    const perfil = await this.engenheiros.findTechnicalProfile(contaId);
+    if (!perfilComparavel(perfil))
+      return { status: 'perfil-incompleto' as const };
+
+    const vagas = await this.vagas
+      .find({ open: true })
+      .select(camposVagaMatch)
+      .lean()
+      .exec();
+    return {
+      status: 'calculado' as const,
+      vagas: vagas.map((vaga) => {
+        const { score, pending } = calcularMatch(vaga, perfil);
+        return { jobId: vaga._id, score, pendingCount: pending.length };
+      }),
+    };
+  }
+
+  async detalharMatch(contaId: string, id: string) {
+    const [perfil, vaga] = await Promise.all([
+      this.engenheiros.findTechnicalProfile(contaId),
+      this.vagas.findById(id).select(camposVagaMatch).lean().exec(),
+    ]);
+    if (!vaga) throw new NotFoundException('Vaga não encontrada.');
+    if (!perfilComparavel(perfil))
+      return { status: 'perfil-incompleto' as const };
+    return {
+      status: 'calculado' as const,
+      resultado: calcularMatch(vaga, perfil),
+    };
   }
 
   async publicar(

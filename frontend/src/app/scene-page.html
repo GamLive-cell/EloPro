@@ -258,16 +258,27 @@
               <h2>Responsabilidades</h2>
               <p>{{v.duties}}</p>
             </section>
-            @if (role==='engineer' && store.savedEngineer() && matchData(); as result) {
+            @if (role==='engineer' && matchData(); as result) {
               <ng-container [ngTemplateOutlet]="comparison" [ngTemplateOutletContext]="{result:result,employer:false,mobile:true}" />
-              <a class="compact-action" [routerLink]="['/engenheiro/oportunidades',v.id,'match']">Entenda o EloPro Match</a>
             } @else {
               <section class="profile-panel vacancy-information" aria-labelledby="vacancy-requirements">
                 <h2 id="vacancy-requirements">Requisitos</h2>
                 <p>{{v.education}} · {{v.level}} · pelo menos {{v.min}} {{v.min===1?'mês':'meses'}} de experiência</p>
                 @if (v.certifications.length) { <p><strong>Certificações obrigatórias</strong><br>{{v.certifications.join(', ')}}</p> }
                 @if (v.skills.length) { <p><strong>Habilidades desejáveis</strong><br>{{v.skills.join(', ')}}</p> }
+                @if (role==='engineer') {
+                  @if (!signedEngineer()) {
+                    <a class="compact-action" routerLink="/entrar" [queryParams]="{continuar:'/engenheiro/oportunidades/'+v.id}">Entrar para ver meu Match</a>
+                  } @else if (matchDetail()?.status==='perfil-incompleto') {
+                    <a class="compact-action" routerLink="/engenheiro/perfil" [queryParams]="{vaga:v.id,feedback:'complete-perfil'}">Completar perfil para ver o Match</a>
+                  } @else if (matchDetail()?.status==='indisponivel') {
+                    <p role="status">Não foi possível calcular o EloPro Match agora. Você ainda pode consultar a vaga.</p>
+                  }
+                }
               </section>
+            }
+            @if (role==='engineer') {
+              <a class="compact-action" [routerLink]="['/engenheiro/oportunidades',v.id,'match']">Entenda o EloPro Match</a>
             }
           </div>
           <aside class="profile-panel vacancy-information">
@@ -453,9 +464,18 @@
       <span class="match-dialog-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v1"/></svg></span>
       <h2 id="match-dialog-title">Como ler o EloPro Match</h2>
     </header>
-    <p>{{matchExplanation().slice(0,2).join(' ')}}</p>
-    <p>{{matchExplanation()[2]}}</p>
-    <p class="match-note">{{matchExplanation()[3]}}</p>
+    @if (matchData(); as result) {
+      <p><strong>{{result.score}}% de compatibilidade técnica.</strong>
+        @if (matchDetail(); as detail) {
+          @if (detail.status==='calculado') {
+            Seu perfil atende a {{detail.resultado.attended}} de {{detail.resultado.total}} critérios desta vaga.
+          }
+        }
+      </p>
+    }
+    <p>O percentual vem dos critérios técnicos atendidos entre os critérios da vaga. Cada item conta uma vez, incluindo formação, nível, experiência mínima quando exigida, certificações e habilidades desejáveis.</p>
+    <p>Veja a lista de obrigatórios para saber exatamente o que falta. Pretensão salarial e mobilidade aparecem junto da análise, fora do percentual.</p>
+    <p class="match-note">Use a compatibilidade para entender a vaga. A decisão sobre a seleção é da empresa.</p>
     <footer><button type="button" class="compact-action primary" (click)="closeMatch()">Entendi</button></footer>
   </section>
 </ng-template>
@@ -475,7 +495,7 @@
 </ng-template>
 
 <ng-template #mobileOpportunities>
-  <p>Veja o que cada vaga pede.</p>
+  <p>{{catalogMatchNote()}}</p>
   @if (formFields()[0]; as search) {
     <div class="mobile-search">
       <ng-container [ngTemplateOutlet]="element" [ngTemplateOutletContext]="{$implicit:search,mobile:true}" />
@@ -486,7 +506,7 @@
   }
   <div class="mobile-filters">
     <button type="button" class="compact-action" aria-controls="mobile-filters-panel" [attr.aria-expanded]="compactFilters()" (click)="compactFilters.set(!compactFilters())">Filtros</button>
-    <span>{{store.isDemoProfile()?'Maior compatibilidade':'Mais recentes'}}</span>
+    <span>{{matchOrder()}}</span>
   </div>
   <div id="mobile-filters-panel" [hidden]="!compactFilters()">
     <section class="compact-panel" aria-label="Filtros de oportunidades">
@@ -516,9 +536,10 @@
   <article class="mobile-job">
     <h3>{{row.job.title}}</h3>
     <p>{{row.job.company}} · {{row.job.mode}}</p>
-    <div>
-      @if (row.score!==undefined) {
-        <span class="mobile-match"><ng-container [ngTemplateOutlet]="homeIcon" [ngTemplateOutletContext]="{$implicit:'target'}" />{{row.score}}% técnico</span>
+    <div class="mobile-job-actions">
+      @if (row.comparison; as comparison) {
+        <span class="mobile-match"><ng-container [ngTemplateOutlet]="homeIcon" [ngTemplateOutletContext]="{$implicit:'target'}" />{{comparison.score}}% técnico</span>
+        <span class="mobile-job-pending" [class.pending]="comparison.pendingCount">{{pendingMatchLabel(comparison.pendingCount)}}</span>
       }
       <a class="compact-action mobile-text-action" [routerLink]="['/engenheiro/oportunidades',row.job.id]">Ver detalhes <span aria-hidden="true">→</span></a>
     </div>
@@ -527,24 +548,41 @@
 
 <ng-template #comparison let-m="result" let-employer="employer" let-mobile="mobile">
   <section class="comparison" [class.employer]="employer" [class.mobile]="mobile" [attr.aria-label]="employer?'Comparação com a vaga':'Requisitos da vaga'">
-    <h2>{{employer?'Comparação com a vaga':'Requisitos da vaga'}}</h2>
+    <h2>{{employer?'Comparação com a vaga':'EloPro Match'}}</h2>
     @if (mobile) {
-      <p>EloPro Match · {{m.score===undefined?'Sem dados':m.score+'% técnico'}} · Pretensão salarial {{m.salary.toLowerCase()}}</p>
+      @if (m.total!==undefined) {
+        <div class="match-topline">
+          <strong class="match-percent">{{m.score}}%</strong>
+          <div><strong>{{employer?'Compatibilidade no envio':'Compatibilidade técnica'}}</strong>
+            <p>{{m.attended}} de {{m.total}} critérios atendidos</p>
+          </div>
+        </div>
+        <p class="match-mandatory" [class.pending]="m.pending.length">{{pendingMatchLabel(m.pending.length)}}</p>
+      } @else if (employer && m.score!==undefined) {
+        <p>{{m.score}}% técnico · Demonstração</p>
+      }
     }
     <h3>Obrigatórios</h3>
-    @for (r of m.required; track r.label) {
+    @for (r of m.required; track $index) {
       <div class="req">
         <span class="req-name"><span [class.pending]="!r.ok" aria-hidden="true">{{r.ok?'✓':'△'}}</span>{{r.label}}</span>
-        <span class="req-desc">{{r.expected}}</span><span class="req-state" [class.pending]="!r.ok">{{r.ok?'Atendido':'Pendente'}}</span>
+        <span class="req-desc">{{r.expected}}@if (r.actual) {<small>{{r.actual}}</small>}</span>
+        <span class="req-state" [class.pending]="!r.ok">{{r.ok?'Atendido':'Pendente'}}</span>
       </div>
     }
     @if (m.desirable.length) {
       <h3>Competências desejáveis</h3>
-      @for (r of m.desirable; track r.label) {
+      @for (r of m.desirable; track $index) {
         <div class="req"><span class="req-name"><span aria-hidden="true">{{r.ok?'✓':'+'}}</span>{{r.label}}</span>
           <span class="req-desc">{{r.ok?'Informada no perfil':'Não informada no perfil'}}</span><span class="req-state" [class.subtle]="!r.ok">{{r.ok?'Atendido':'A desenvolver'}}</span>
         </div>
       }
+    }
+    @if (mobile) {
+      <dl class="match-context">
+        <div><dt>Pretensão salarial</dt><dd>{{m.salary}}</dd></div>
+        @if (m.mobility) { <div><dt>Mobilidade</dt><dd>{{m.mobility}}</dd></div> }
+      </dl>
     }
   </section>
 </ng-template>

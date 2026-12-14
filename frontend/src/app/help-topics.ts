@@ -44,7 +44,7 @@ export const helpTopics = {
   },
   match: {
     question: 'O que o EloPro Match compara?',
-    answer: 'Ele compara formação, senioridade, experiência e certificações com os requisitos da vaga. A página da vaga mostra o que você atende e o que falta.',
+    answer: 'O Match mostra quantos critérios técnicos da vaga seu perfil atende, incluindo formação, nível, experiência, certificações e habilidades. Abra a vaga para ver as pendências obrigatórias, a faixa salarial e a mobilidade.',
     matches: /\b(?:match|compatibilidade|porcentagem de compatibilidade|requisitos pendentes)\b|\b(?:calcula|calculo)\b.*\brequisitos\b/,
   },
   crea: {

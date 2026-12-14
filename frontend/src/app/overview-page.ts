@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { dateLabel, initials, match, salaryRange, STATUSES } from './recruitment';
+import { applicationMatch, dateLabel, initials, salaryRange, STATUSES } from './recruitment';
+import { compareMatchSummaries, pendingMatchLabel } from './elopro-match';
 import { SiteBrand } from './site-brand';
 import { DesktopNavigation } from './desktop-navigation';
 import { Conversations } from './conversations';
@@ -40,7 +41,13 @@ export class OverviewPage {
     const labels = ['Enviadas', 'Em análise', 'Entrevistas', 'Encerradas'];
     return STATUSES.map((status,index) => ({label:labels[index],value:this.applications().filter(row=>row.application.status===status).length}));
   });
-  protected readonly featuredJob = computed(() => this.store.jobs().filter(job=>job.open).sort((a,b)=>b.published.localeCompare(a.published))[0]);
+  protected readonly pendingMatchLabel = pendingMatchLabel;
+  protected readonly featuredJob = computed(() => {
+    const matches=this.store.matchSummaries();
+    return this.store.jobs().filter(job=>job.open).sort((a,b)=>
+      compareMatchSummaries(matches.get(a.id),matches.get(b.id))||b.published.localeCompare(a.published),
+    )[0];
+  });
   protected readonly companyJobs = computed(() => this.store.managedJobs().slice()
     .sort((a,b)=>b.published.localeCompare(a.published)).map(job => ({
       job, candidates:this.store.applications().filter(application=>application.jobId===job.id),
@@ -52,7 +59,7 @@ export class OverviewPage {
       {label:'Candidaturas nas vagas abertas',value:open.reduce((sum,row)=>sum+row.candidates.length,0)},
       {label:'Atendem aos obrigatórios',value:open.reduce((sum,row)=>sum+row.candidates.filter(application=>{
         const person=this.store.candidate(application.candidateKey,row.job.id);
-        return person && match(row.job,person).pending.length===0;
+        return person && applicationMatch(row.job,person,application).pending.length===0;
       }).length,0)},
     ];
   });

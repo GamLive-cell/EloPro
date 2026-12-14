@@ -2,11 +2,12 @@ import { Component, computed, inject, input, output } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { Conversations } from './conversations';
-import { Application, Candidate, Job, dateLabel, initials, match, money, salaryRange } from './recruitment';
+import { Application, Candidate, Job, applicationMatch, dateLabel, initials, money, salaryRange } from './recruitment';
+import { pendingMatchLabel, type MatchSummary } from './elopro-match';
 import { Table } from './scene.model';
 
 export interface CandidateRow { person: Candidate; application: Application; score?: number }
-export interface JobRow { job: Job; applications?: number; score?: number }
+export interface JobRow { job: Job; applications?: number; comparison?: MatchSummary }
 export interface ApplicationRow { job: Job; application: Application }
 export interface TableAction {
   action: 'view-opportunity' | 'view-job' | 'edit-job' | 'screen-job' | 'view-candidate' | 'page';
@@ -34,7 +35,8 @@ export class Results {
   protected readonly initials=initials;
   protected readonly money=money;
   protected readonly salaryRange=salaryRange;
-  protected readonly match=match;
+  protected readonly applicationMatch=applicationMatch;
+  protected readonly pendingMatchLabel=pendingMatchLabel;
   protected readonly empty=computed(()=>{
     const type=this.type();
     return type==='candidates'?!this.people().length:type==='applications'?!this.applications().length:!this.jobs().length;

@@ -13,6 +13,7 @@ tbody tr{border-top:1px solid var(--line)}
 tbody td{padding:16px 8px 16px 0;color:var(--muted);vertical-align:middle;overflow-wrap:anywhere}
 tbody td strong,.strong{color:var(--ink);font-weight:700}
 p{margin:6px 0 0;line-height:23px}
+.match-pending-label{font-size:13px;font-weight:650;line-height:18px}
 .opportunities-table tbody tr{height:133px}
 .opportunities-table strong{font-size:19px;color:var(--deep)}
 .opportunities-table .job-title{width:35.75%}.job-level{width:16.35%}.job-cert{width:18%}.job-score{width:18.7%}.job-action{width:11.2%}

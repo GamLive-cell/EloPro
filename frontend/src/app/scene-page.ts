@@ -6,9 +6,10 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, of, startWith, switchMap } from 'rxjs';
 import { Results, ApplicationRow, CandidateRow, JobRow, TableAction } from './results';
 import {
-  Candidate, CERTS, Company, ENGINEERING_DEGREES, Engineer,
-  JOB_MODES, LEVELS, Level, Mode, SKILLS, STATES, STATUSES, Status, clean, dateLabel, initials, match, money, salaryRange,
+  applicationMatch, CERTS, Company, ENGINEERING_DEGREES, Engineer,
+  JOB_MODES, LEVELS, Level, Mode, SKILLS, STATES, STATUSES, Status, clean, dateLabel, initials, money, salaryRange,
 } from './recruitment';
+import { compareMatchSummaries, pendingMatchLabel } from './elopro-match';
 import { Field, Ink, Item, Scene, SceneAction, Tags } from './scene.model';
 import { RecruitmentStore } from './store';
 import { ProfilePhoto } from './profile-photo';
@@ -160,9 +161,6 @@ export class ScenePage {
   ),{initialValue:null});
 
   protected readonly modalItems=computed(()=>this.scene()?.dialog??[]);
-  protected readonly matchExplanation=computed(()=>this.modalItems().flatMap(item=>
-    item.kind==='text'&&item.str&&(item.size??0)<22?[item.str]:[],
-  ));
   protected readonly title=computed(()=>{
     if(this.page()==='e-detail'||this.page()==='c-view')return this.job()?.title??'Oportunidade';
     if(this.page()==='c-person')return this.person()?.name??'Perfil do candidato';
@@ -207,15 +205,26 @@ export class ScenePage {
     .map(text=>this.page()==='c-jobs'?{...text,str:this.inkText({kind:'text',...text})}:text));
   protected readonly isPrimary=(ink:Ink)=>ink.fill==='#1D4ED8';
   protected get dialogTitle(){return this.scene()?.name.replace(/^[\d\w]+ · /,'')??'Confirmação';}
+  protected readonly signedEngineer=computed(()=>Boolean(this.store.accountFor('engineer')));
+  protected readonly matchDetail=computed(()=>this.store.matchFor(this.jobId()));
+  protected readonly pendingMatchLabel=pendingMatchLabel;
+  protected readonly matchOrder=computed(()=>this.store.matches()?.status==='calculado'?'Maior compatibilidade':'Mais recentes');
+  protected readonly catalogMatchNote=computed(()=>{
+    if(!this.signedEngineer())return 'Entre como engenheiro para ver sua compatibilidade.';
+    const state=this.store.matches()?.status;
+    if(state==='perfil-incompleto')return 'Preencha seu perfil profissional para ver o EloPro Match.';
+    if(state==='indisponivel')return 'O EloPro Match está indisponível no momento. Você pode continuar navegando pelas vagas.';
+    return 'Confira o percentual técnico e os requisitos de cada vaga.';
+  });
   protected readonly matchData=computed(()=>{
     const j=this.job();
     if(!j)return null;
-    const candidate=this.page().startsWith('c-')?this.person():this.store.engineer();
-    if(!candidate)return null;
-    const score=this.page().startsWith('c-')
-      ?j.id==='utilities'?(candidate as Candidate).sampleScore:undefined
-      :this.store.isDemoProfile()?j.sampleScore:undefined;
-    return match(j,candidate,score);
+    if(this.page().startsWith('c-')){
+      const candidate=this.person();
+      return candidate?applicationMatch(j,candidate,this.selectedApplication()):null;
+    }
+    const state=this.matchDetail();
+    return state?.status==='calculado'?state.resultado:null;
   });
   protected readonly managedRows=computed<JobRow[]>(()=>{
     const f=this.activeFilters();
@@ -226,6 +235,7 @@ export class ScenePage {
   });
   protected readonly opportunityResults=computed<JobRow[]>(()=>{
     const f=this.activeFilters();
+    const matches=this.store.matchSummaries();
     const term=clean(f['Buscar vaga ou empresa']??'');
     const range=f['Faixa salarial']??'';
     return this.store.jobs().filter(j=>{
@@ -242,8 +252,8 @@ export class ScenePage {
       if(range==='A partir de R$ 7.000'&&(j.salaryMax===undefined||j.salaryMax<7000))return false;
       if(range==='A combinar'&&(j.salaryMin!==undefined||j.salaryMax!==undefined))return false;
       return true;
-    }).map(job=>({job,score:this.store.isDemoProfile()?job.sampleScore:undefined})).sort((a,b)=>
-      (b.score??-1)-(a.score??-1)||b.job.published.localeCompare(a.job.published));
+    }).map(job=>({job,comparison:matches.get(job.id)})).sort((a,b)=>
+      compareMatchSummaries(a.comparison,b.comparison)||b.job.published.localeCompare(a.job.published));
   });
   protected readonly allCandidates=computed<CandidateRow[]>(()=>{
     const job=this.job(),f=this.activeFilters();
@@ -254,11 +264,11 @@ export class ScenePage {
       const person=this.store.candidate(a.candidateKey,job.id);
       if(!person||(term&&!clean(person.name+' '+person.education).includes(term)))continue;
       if(CERTS.includes(f['Certificação'])&&!person.certifications.includes(f['Certificação']))continue;
-      const score=job.id==='utilities'?person.sampleScore:undefined;
-      const pending=match(job,person,score).pending.length;
+      const evidence=applicationMatch(job,person,a);
+      const pending=evidence.pending.length;
       if(f['Requisitos obrigatórios']==='Atendidos'&&pending)continue;
       if(f['Requisitos obrigatórios']==='Com pendências'&&!pending)continue;
-      list.push({person,application:a,score});
+      list.push({person,application:a,score:evidence.score});
     }
     if(f['Ordenar por']==='Nome')return list.sort((a,b)=>a.person.name.localeCompare(b.person.name,'pt-BR'));
     if(f['Ordenar por']==='Maior experiência')return list.sort((a,b)=>b.person.months-a.person.months);
@@ -841,7 +851,8 @@ export class ScenePage {
     if(s==='Vale do Cedro'&&x<100)return topTextFormat((this.store.company().brand||this.store.accountFor('company')?.name||'Perfil da empresa').replace(/^Indústria\s+/,''),19);
     if(['e-opps','e-match','e-apply','c-jobs','c-publish','c-publish-req','c-edit','c-edit-req','c-close'].includes(key)
       && s==='Dados de demonstração')return key.startsWith('c-')?'Área da empresa':'Área do engenheiro';
-    if(key==='e-opps'&&s==='Vagas, empresas e compatibilidades de demonstração.')return 'Vagas abertas publicadas pelas empresas.';
+    if(key==='e-opps'&&s==='Vagas, empresas e compatibilidades de demonstração.')return this.catalogMatchNote();
+    if(key==='e-opps'&&s==='Ordenação · Maior compatibilidade')return 'Ordenação · '+this.matchOrder();
     if(key==='c-jobs'&&s.startsWith('A vaga de automação'))return 'A vaga já aparece no catálogo de oportunidades.';
     if(key==='c-jobs'&&s.startsWith('A vaga de manutenção'))return 'A vaga saiu do catálogo de oportunidades.';
     if(key==='e-opps'&&s==='3 oportunidades'){
@@ -850,7 +861,7 @@ export class ScenePage {
     if(key==='c-screen'&&job){
       if(y===182&&x===328)return job.context+' · '+job.title+' · '+job.city+', '+job.state;
       if(y===387&&x===328)return this.allCandidates().length+' candidaturas';
-      if(y===394&&x===1400)return this.allCandidates().filter(r=>!match(job,r.person).pending.length).length+' perfis atendem a todos os obrigatórios';
+      if(y===394&&x===1400)return this.allCandidates().filter(r=>!applicationMatch(job,r.person,r.application).pending.length).length+' perfis atendem a todos os obrigatórios';
     }
     if(job&&['e-detail','e-apply','e-match','c-view','c-close'].includes(key)){
       const isEngineer=key.startsWith('e-');
@@ -863,7 +874,7 @@ export class ScenePage {
       if(x===1305&&y===399)return this.store.applications().filter(a=>a.jobId===job.id).length+' candidaturas recebidas';
       if(x===1305&&y===435)return this.store.applications().filter(a=>{
         const candidate=a.jobId===job.id?this.store.candidate(a.candidateKey,job.id):undefined;
-        return candidate&&!match(job,candidate).pending.length;
+        return candidate&&!applicationMatch(job,candidate,a).pending.length;
       }).length+' perfis atendem aos requisitos obrigatórios.';
       if(!isEngineer&&x===352&&(y===389||y===412))return wordwrap(job.description,105)[(y-389)/23]??'';
       if(!isEngineer&&x===352&&y===545)return 'Formação em '+job.education+'.';
@@ -886,13 +897,15 @@ export class ScenePage {
       if(s.startsWith('A candidatura de ')&&this.selectedApplication()?.applicant)return 'A candidatura de '+person.name+' passará a “Selecionada para entrevista”.';
     }
     const data=this.matchData();
-    if(data&&x>=1294&&['e-detail','e-apply','e-match','c-person','c-interview','c-status'].includes(key)){
-      if(/^\d+%$/.test(s)&&n.size===43)return data.score===undefined?'—':data.score+'%';
+    if(x>=1294&&['e-detail','e-apply','e-match','c-person','c-interview','c-status'].includes(key)){
+      if(/^\d+%$/.test(s)&&n.size===43)return data?.score===undefined?'—':data.score+'%';
       if(s.startsWith('Pretensão salarial · ')){
         const compensation=key.startsWith('c-')&&person?.salary!==undefined?money(person.salary)+' · ':'';
-        return 'Pretensão salarial · '+compensation+data.salary;
+        return 'Pretensão salarial · '+compensation+(data?.salary??'Sem comparação');
       }
-      if(s.startsWith('Obrigatório pendente:')||s==='Requisitos obrigatórios atendidos')return data.pending.length?'Obrigatório pendente: '+data.pending[0].label:'Requisitos obrigatórios atendidos';
+      if(s.startsWith('Obrigatório pendente:')||s==='Requisitos obrigatórios atendidos'){
+        return data?this.pendingMatchLabel(data.pending.length):'Compatibilidade indisponível';
+      }
     }
     return s;
   }

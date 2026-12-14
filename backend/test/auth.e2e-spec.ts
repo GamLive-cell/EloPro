@@ -650,6 +650,162 @@ describe('Contas e login (e2e)', () => {
       .expect(409);
   });
 
+  it('calcula o Match com os dados atuais do próprio engenheiro e as vagas publicadas', async () => {
+    const servidor = app.getHttpServer();
+    const titular = request.agent(servidor);
+    const outro = request.agent(servidor);
+    const recrutador = request.agent(servidor);
+    const credenciais = [
+      { ...engenheiro, email: 'match-titular@example.com' },
+      { ...engenheiro, email: 'match-outro@example.com' },
+    ];
+    for (const [index, sessao] of [titular, outro].entries()) {
+      const conta = credenciais[index];
+      await sessao
+        .post('/auth/cadastro')
+        .set('X-Forwarded-For', '192.0.2.70')
+        .send(conta)
+        .expect(201);
+      await sessao
+        .post('/auth/login')
+        .set('X-Forwarded-For', '192.0.2.70')
+        .send({ email: conta.email, senha })
+        .expect(200);
+    }
+    await recrutador
+      .post('/auth/login')
+      .set('X-Forwarded-For', '192.0.2.70')
+      .send({ email: empresa.email, senha })
+      .expect(200);
+
+    const publicacaoId = randomUUID();
+    const vaga = {
+      publicacaoId,
+      title: 'Engenharia de automação',
+      description: 'Atuação na indústria.',
+      duties: 'Acompanhar a manutenção.',
+      city: 'São José',
+      state: 'SC',
+      mode: 'Presencial',
+      considerMove: true,
+      salaryMin: 5000,
+      salaryMax: 6000,
+      education: 'Engenharia Elétrica',
+      level: 'Júnior',
+      min: 12,
+      certifications: ['NR-10', ' nr 10 ', 'NR-35'],
+      skills: [
+        'Automação industrial',
+        'automacao   industrial',
+        'Comandos elétricos',
+      ],
+    };
+    await recrutador.post('/vagas').send(vaga).expect(201);
+    const url = '/vagas/' + publicacaoId + '/match';
+    await request(servidor).get('/vagas/match').expect(401);
+    await recrutador.get(url).expect(403);
+    await titular.get(url).expect(200, { status: 'perfil-incompleto' });
+    await titular.get('/vagas/not-a-uuid/match').expect(400);
+    await titular.get('/vagas/' + randomUUID() + '/match').expect(404);
+
+    const perfil = {
+      nome: 'Engenheira Teste de Match',
+      emailContato: 'contato-match@example.com',
+      formacao: ' engenharia eletrica ',
+      nivelProfissional: 'JUNIOR',
+      experienciaIndustrialMeses: 12,
+      certificacoes: ['NR10'],
+      habilidades: [' AUTOMACAO INDUSTRIAL ', 'Comandos Elétricos'],
+      cidade: 'Joinville',
+      estado: 'SC',
+      disponibilidadeMudanca: true,
+      pretensaoSalarial: 6500,
+      jornada: 'Integral',
+      idiomas: [{ nome: 'Português', nivel: 'Nativo' }],
+      dadosPessoais: {
+        telefone: '48999998888',
+        cpf: '52998224725',
+        nascimento: '1997-04-20',
+        nacionalidade: 'Brasileira',
+        estadoCivil: 'Prefiro não informar',
+        sexo: 'Prefiro não informar',
+      },
+    };
+    await titular.put('/engenheiros/me').send(perfil).expect(200);
+    const detalhado = await titular
+      .get(url)
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(detalhado.body).toMatchObject({
+      status: 'calculado',
+      resultado: {
+        score: 85,
+        attended: 6,
+        total: 7,
+        pending: [{ key: 'certification:nr 35', label: 'NR-35', ok: false }],
+        salary: 'Acima da faixa',
+        mobility: 'Disponibilidade para mudança informada',
+      },
+    });
+    expect(detalhado.text).not.toContain(perfil.dadosPessoais.cpf);
+    expect(detalhado.text).not.toContain(perfil.emailContato);
+    expect(detalhado.text).not.toContain(perfil.nome);
+    await outro.get(url).expect(200, { status: 'perfil-incompleto' });
+
+    const lista = await titular
+      .get('/vagas/match')
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(lista.body.vagas).toContainEqual({
+      jobId: publicacaoId,
+      score: 85,
+      pendingCount: 1,
+    });
+    const catalogo = await request(servidor)
+      .get('/vagas/' + publicacaoId)
+      .expect(200);
+    expect(catalogo.body).not.toHaveProperty('score');
+
+    await titular
+      .put('/engenheiros/me')
+      .send({
+        ...perfil,
+        pretensaoSalarial: 5500,
+        cidade: 'SAO JOSE',
+        disponibilidadeMudanca: false,
+      })
+      .expect(200);
+    const contexto = await titular.get(url).expect(200);
+    expect(contexto.body.resultado).toMatchObject({
+      score: 85,
+      salary: 'Dentro da faixa',
+      mobility: 'Reside na cidade da vaga',
+    });
+
+    const { publicacaoId: _id, ...edicao } = vaga;
+    await recrutador
+      .put('/vagas/' + publicacaoId)
+      .send({
+        ...edicao,
+        certifications: ['NR-10'],
+        min: 0,
+        mode: 'Remoto',
+      })
+      .expect(200);
+    const atualizado = await titular.get(url).expect(200);
+    expect(atualizado.body.resultado).toMatchObject({
+      score: 100,
+      total: 5,
+      pending: [],
+      mobility: 'A vaga é remota',
+    });
+    await recrutador.patch('/vagas/' + publicacaoId + '/encerrar').expect(200);
+    const aposEncerrar = await titular.get('/vagas/match').expect(200);
+    expect(aposEncerrar.body.vagas).not.toContainEqual(
+      expect.objectContaining({ jobId: publicacaoId }),
+    );
+  });
+
   it('guarda e substitui anexos privados do perfil no GridFS', async () => {
     const servidor = app.getHttpServer();
     const titular = request.agent(servidor);

@@ -3,6 +3,7 @@ import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core'
 import { AccountSession, describeApiError, type AccountRole, type SessionAccount } from './account-session';
 import { ProfileApi } from './profile-api';
 import { JobsApi, type JobInput } from './jobs-api';
+import type { MatchCatalog, MatchDetail, MatchState } from './elopro-match';
 import {
   Application, Candidate, Company, DEFAULT_COMPANY, DEFAULT_ENGINEER, DEMO_APPLICATIONS,
   DEMO_CANDIDATES, DEMO_JOBS, Engineer, Job, Status,
@@ -52,6 +53,9 @@ export class RecruitmentStore {
   private readonly api=inject(ProfileApi);
   private readonly vacanciesApi=inject(JobsApi);
   private readonly publicJobs=signal<Job[]>([]);
+  private readonly catalogMatch=signal<{accountId:string;state:MatchState<MatchCatalog>}|null>(null);
+  private readonly detailMatch=signal<{accountId:string;jobId:string;state:MatchState<MatchDetail>}|null>(null);
+  private matchRequest=0;
   private readonly inspected=signal<Job|null>(null);
   private readonly owned=signal<{accountId:string;jobs:Job[]}|null>(null);
   readonly publicJobsError=signal('');
@@ -70,6 +74,14 @@ export class RecruitmentStore {
     legalName:'',brand:'',cnpj:'',email:'',city:'',state:'',sector:'',description:'',
   }:DEFAULT_COMPANY));
   readonly jobs=this.publicJobs.asReadonly();
+  readonly matches=computed(()=>{
+    const result=this.catalogMatch();
+    return result?.accountId===this.accountFor('engineer')?.id?result?.state:undefined;
+  });
+  readonly matchSummaries=computed(()=>{
+    const state=this.matches();
+    return new Map(state?.status==='calculado'?state.vagas.map(item=>[item.jobId,item] as const):[]);
+  });
   readonly managedJobs=computed(()=>{
     const owned=this.owned();
     return owned&&owned.accountId===this.accountFor('company')?.id?owned.jobs:[];
@@ -123,6 +135,35 @@ export class RecruitmentStore {
     this.loaded.set(null);
     this.owned.set(null);
     this.draft.set(null);
+    this.clearMatches();
+  }
+
+  private clearMatches() {
+    this.matchRequest++;
+    this.catalogMatch.set(null);
+    this.detailMatch.set(null);
+  }
+
+  matchFor(jobId: string): MatchState<MatchDetail> | undefined {
+    const result=this.detailMatch();
+    if(result?.jobId===jobId&&result.accountId===this.accountFor('engineer')?.id)return result.state;
+    return undefined;
+  }
+
+  async loadMatch(account: SessionAccount, jobId?: string): Promise<void> {
+    const request=++this.matchRequest;
+    const failure={status:'indisponivel'} as const;
+    if(jobId){
+      const state=await this.vacanciesApi.match(jobId).catch(()=>failure);
+      if(request===this.matchRequest&&this.accountFor('engineer')?.id===account.id){
+        this.detailMatch.set({accountId:account.id,jobId,state});
+      }
+    }else{
+      const state=await this.vacanciesApi.matches().catch(()=>failure);
+      if(request===this.matchRequest&&this.accountFor('engineer')?.id===account.id){
+        this.catalogMatch.set({accountId:account.id,state});
+      }
+    }
   }
 
   private commit(next:Data) {
@@ -223,6 +264,7 @@ export class RecruitmentStore {
     }
     if(this.accountFor('engineer')?.id===account.id){
       this.loaded.set({accountId:account.id,engineer:{...saved,profileKey:account.id}});
+      this.clearMatches();
     }
     if(legacy.photo||legacy.resume){
       try {localStorage.removeItem(attachmentsKey(account.id));}
@@ -264,7 +306,10 @@ export class RecruitmentStore {
     const account=this.accountFor('engineer');
     if(!account||this.needsEngineerProfile())return 'profile-required';
     if(!account.emailVerified)return 'email-required';
-    const job=await this.vacanciesApi.get(jobId);
+    const [job,comparison]=await Promise.all([
+      this.vacanciesApi.get(jobId),
+      this.vacanciesApi.match(jobId).catch(()=>undefined),
+    ]);
     if(!job.open)return 'closed';
     const candidateKey=account.id;
     if(this.applications().some(a=>a.candidateKey===candidateKey&&a.jobId===jobId))return 'already';
@@ -286,7 +331,10 @@ export class RecruitmentStore {
       if(copyId)void removeResume(copyId).catch(()=>{});
       return changed?'profile-required':'already';
     }
-    const row:Application={jobId,job,candidateKey,date,status:'Enviada',applicant};
+    const row:Application={
+      jobId,job,candidateKey,date,status:'Enviada',applicant,
+      match:comparison?.status==='calculado'?comparison.resultado:undefined,
+    };
     this.commit({...this.data(),applications:[row,...this.applications()]});
     return 'sent';
   }

@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import type { Job } from './recruitment';
+import type { MatchCatalog, MatchDetail, MatchResponse } from './elopro-match';
 
 export type JobInput = Omit<Job, 'id' | 'context' | 'company' | 'companyDescription' | 'managed' | 'open' | 'published' | 'sampleScore'>;
 
@@ -15,6 +16,14 @@ export class JobsApi {
 
   get(id: string) {
     return firstValueFrom(this.http.get<Job>('/api/vagas/'+encodeURIComponent(id)).pipe(timeout(8000)));
+  }
+
+  matches() {
+    return firstValueFrom(this.http.get<MatchResponse<MatchCatalog>>('/api/vagas/match').pipe(timeout(8000)));
+  }
+
+  match(id: string) {
+    return firstValueFrom(this.http.get<MatchResponse<MatchDetail>>('/api/vagas/'+encodeURIComponent(id)+'/match').pipe(timeout(8000)));
   }
 
   save(id: string, input: JobInput, edit: boolean) {

@@ -91,9 +91,13 @@
             </section>
             @if (featuredJob(); as job) {
               <section class="rail-panel rail-accent">
-                <h2>Oportunidade para explorar</h2>
+                @let comparison=store.matchSummaries().get(job.id);
+                <h2>{{comparison?'Maior compatibilidade técnica':'Oportunidade para explorar'}}</h2>
                 <p class="featured-name">{{job.title}}</p><p>{{job.city}}, {{job.state}} · {{job.mode}}</p>
                 <p class="featured-pay">{{salaryRange(job)}}</p>
+                @if (comparison) {
+                  <p><strong>{{comparison.score}}% técnico</strong> · {{pendingMatchLabel(comparison.pendingCount)}}</p>
+                }
                 <a class="rail-link" [routerLink]="['/engenheiro/oportunidades',job.id]">Ver vaga <span aria-hidden="true">→</span></a>
               </section>
             }
