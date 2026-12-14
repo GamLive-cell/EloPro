@@ -18,6 +18,9 @@ export class SessaoProvider extends SessionCookieProvider<ContaAtual> {
   }
 
   validate(sessao: SessionRecord) {
-    return this.contas.buscarPorId(sessao.userId);
+    return this.contas.buscarDaSessao(
+      sessao.userId,
+      sessao.metadata?.versaoSenha,
+    );
   }
 }

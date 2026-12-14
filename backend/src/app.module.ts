@@ -36,7 +36,34 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const producao = config.get('NODE_ENV') === 'production';
+        const origem = config.get<string>('APP_PUBLIC_ORIGIN')?.trim();
+        const url = new URL(
+          origem ||
+            (producao
+              ? config.getOrThrow<string>('APP_PUBLIC_ORIGIN')
+              : 'http://127.0.0.1:4200'),
+        );
+        const local = ['localhost', '127.0.0.1', '[::1]'].includes(
+          url.hostname,
+        );
+        if (
+          (url.protocol !== 'https:' &&
+            (producao || url.protocol !== 'http:' || !local)) ||
+          url.username ||
+          url.password ||
+          url.pathname !== '/' ||
+          url.search ||
+          url.hash
+        ) {
+          throw new Error(
+            'APP_PUBLIC_ORIGIN deve conter somente a origem HTTPS do front-end, ou HTTP local em desenvolvimento.',
+          );
+        }
         return {
+          passwordReset: {
+            url: new URL('/recuperar-senha/nova', url).href,
+            ttl: '30m' as const,
+          },
           session: {
             cookieName: producao ? '__Host-elopro-sid' : 'elopro-sid',
             cookie: { secure: producao },
@@ -44,7 +71,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
             idleTtl: '1d',
             trustedOrigins: producao
               ? []
-              : ['http://127.0.0.1:4200', 'http://localhost:4200'],
+              : ['http://127.0.0.1:4200', 'http://localhost:4200', url.origin],
           },
         };
       },

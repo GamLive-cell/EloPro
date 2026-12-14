@@ -21,8 +21,9 @@ O `.env.local` tem prioridade sobre o `.env`. Variáveis definidas no ambiente d
 | `MONGODB_URI` | `mongodb://127.0.0.1:27017` | Endereço do serviço instalado no computador |
 | `MONGODB_DB`  | `elopro`                    | Nome do banco usado pelo Mongoose           |
 | `PORT`        | `3000`                      | Porta HTTP da API                           |
+| `APP_PUBLIC_ORIGIN` | `http://127.0.0.1:4200` | Origem do Angular usada nos links por e-mail |
 
-O banco e as coleções são preparados conforme os módulos passam a usá-los. O ambiente local usa as coleções `contas`, `sessoes`, `engenheiros` e `empresas`.
+O banco e as coleções são preparados conforme os módulos passam a usá-los. O ambiente local usa as coleções `contas`, `sessoes`, `tokens_email`, `engenheiros` e `empresas`.
 
 ## Conferir a conexão
 
@@ -62,3 +63,7 @@ O [guia de perfis](docs/perfis.md) descreve o preenchimento dos formulários, as
 ## Verificação de e-mail
 
 O [guia de verificação](docs/verificacao-de-email.md) explica como configurar o remetente gratuito, guardar a chave da API e testar o código.
+
+## Recuperação de senha
+
+O [guia de recuperação](docs/recuperacao-de-senha.md) documenta a redefinição pelo link enviado pelo Brevo.

@@ -44,18 +44,25 @@ export class ContasService implements OnModuleInit {
     }
   }
 
-  async validarSenha({ email, senha }: LoginDto): Promise<ContaAtual | null> {
+  async validarSenha({ email, senha }: LoginDto) {
     const conta = await this.contas
       .findOne({ email })
       .select('+senhaHash')
       .exec();
     const valida = await this.passwords.verify(senha, conta?.senhaHash);
-    return valida && conta ? this.dadosDaConta(conta) : null;
+    return valida && conta
+      ? { conta: this.dadosDaConta(conta), versaoSenha: conta.versaoSenha ?? 0 }
+      : null;
   }
 
-  async buscarPorId(id: string): Promise<ContaAtual | null> {
+  async buscarDaSessao(
+    id: string,
+    versaoSenha: unknown,
+  ): Promise<ContaAtual | null> {
     const conta = await this.contas.findById(id).exec();
-    return conta ? this.dadosDaConta(conta) : null;
+    return conta && (conta.versaoSenha ?? 0) === (versaoSenha ?? 0)
+      ? this.dadosDaConta(conta)
+      : null;
   }
 
   private dadosDaConta(conta: Conta & { _id: Types.ObjectId }): ContaAtual {

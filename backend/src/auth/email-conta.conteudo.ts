@@ -1,7 +1,7 @@
 const logoEloPro =
   'https://raw.githubusercontent.com/GamLive-cell/EloPro/83009c25d19450e60e38c3883c15abcb76e370a6/frontend/public/assets/elopro-oficial.png';
 
-interface EmailVerificacaoConteudo {
+interface EmailContaConteudo {
   subject: string;
   textContent: string;
   htmlContent: string;
@@ -40,7 +40,7 @@ function layout(titulo: string, preCabecalho: string, corpo: string): string {
 export function emailDoCodigo(
   codigo: string,
   validadeMinutos: number,
-): EmailVerificacaoConteudo {
+): EmailContaConteudo {
   const instrucao = 'Use o código abaixo na tela de verificação do EloPro.';
   const validade = `O código vale por ${validadeMinutos} minutos.`;
   const seguranca =
@@ -65,7 +65,7 @@ export function emailDoCodigo(
   };
 }
 
-export function emailDeConfirmacao(): EmailVerificacaoConteudo {
+export function emailDeConfirmacao(): EmailContaConteudo {
   const titulo = 'Seu e-mail foi confirmado!';
   const mensagem =
     'Parabéns! Seu endereço foi verificado com sucesso. Você já pode enviar candidaturas pelo EloPro.';
@@ -82,6 +82,29 @@ export function emailDeConfirmacao(): EmailVerificacaoConteudo {
       <p style="margin:0;padding:12px 14px;border-left:3px solid #0e8a80;background-color:#eef9f7;color:#153e41;">
         ${proximoPasso}
       </p>`,
+    ),
+  };
+}
+
+export function emailDeRecuperacao(url: string): EmailContaConteudo {
+  const titulo = 'Redefina sua senha do EloPro';
+  const instrucao = 'Recebemos um pedido para redefinir a senha da sua conta.';
+  const validade = 'O link vale por 30 minutos e pode ser usado uma vez.';
+  const aviso =
+    'Se você não solicitou a troca, ignore este e-mail. Sua senha continuará a mesma.';
+  return {
+    subject: titulo,
+    textContent: `${instrucao}\n\nDefinir nova senha: ${url}\n\n${validade}\n\n${aviso}\n\nEquipe EloPro`,
+    htmlContent: layout(
+      titulo,
+      validade,
+      `
+      <p style="margin:0 0 16px;">${instrucao}</p>
+      <p style="margin:0 0 18px;">
+        <a href="${url}" style="display:inline-block;padding:12px 18px;border-radius:7px;background-color:#2455d6;color:white;font-weight:700;text-decoration:none;">Definir nova senha</a>
+      </p>
+      <p style="margin:0 0 10px;">${validade}</p>
+      <p style="margin:0;color:#385574;font-size:14px;">${aviso}</p>`,
     ),
   };
 }

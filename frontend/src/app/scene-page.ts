@@ -709,9 +709,6 @@ export class ScenePage {
       await this.submitSignup();
       return;
     }
-    if(key==='recover'&&label==='Enviar link de recuperação'){
-      if(this.require([],this.verifyEmail('E-mail')))this.navigate('recover-sent');return;
-    }
     if(key==='e-profile'&&label==='Salvar e ver oportunidades'){await this.persistEngineer();return;}
     if(key==='c-profile'&&label==='Salvar perfil empresarial'){await this.persistCompany();return;}
     if((key==='c-publish'||key==='c-edit')&&label==='Continuar'){this.saveDraft(key==='c-edit');return;}
@@ -764,7 +761,7 @@ export class ScenePage {
   private navigate(key:string,queryParams:Record<string,string>={},job=this.jobId(),person=this.personKey()){
     const exact:Record<string,string>={
       landing:'/',login:'/entrar','signup-e':'/cadastro/engenheiro','signup-c':'/cadastro/empresa',
-      recover:'/recuperar-senha','recover-sent':'/recuperar-senha/confirmacao','e-dashboard':'/engenheiro',
+      'e-dashboard':'/engenheiro',
       'e-profile':'/engenheiro/perfil','e-opps':'/engenheiro/oportunidades','e-opps-filter':'/engenheiro/oportunidades',
       'e-apps':'/engenheiro/candidaturas','e-apps-sent':'/engenheiro/candidaturas',
       'c-dashboard':'/empresa','c-profile':'/empresa/perfil','c-profile-saved':'/empresa/perfil',
@@ -803,8 +800,6 @@ export class ScenePage {
       if(s==='Engenharia Elétrica')return pending?'Complete seus dados':this.store.engineer().education;
     }
     if(s==='Vale do Cedro'&&x<100)return topTextFormat((this.store.company().brand||this.store.accountFor('company')?.name||'Perfil da empresa').replace(/^Indústria\s+/,''),19);
-    if(key==='recover-sent'&&s==='Se esse e-mail estiver cadastrado,')return 'O fluxo de recuperação é demonstrativo.';
-    if(key==='recover-sent'&&s==='você receberá o link em instantes.')return 'Nenhum e-mail será enviado.';
     if(key==='e-opps'&&s==='3 oportunidades'){
       const count=this.opportunityResults().length;return count===1?'1 oportunidade':count+' oportunidades';
     }

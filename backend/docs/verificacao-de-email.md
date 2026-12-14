@@ -36,4 +36,4 @@ As rotas usam o cookie da sessão de engenheiro. No Angular, os caminhos começa
 
 O código tem seis dígitos, vale por dez minutos e aceita até cinco tentativas. Só um código por conta fica ativo de cada vez. Há um intervalo de um minuto entre envios por conta e limites adicionais por IP na API. O MongoDB guarda um resumo HMAC e os metadados no documento da conta. A confirmação altera o estado da conta e remove o desafio na mesma operação. Se o provedor falhar, o servidor invalida o código daquele envio e devolve `503`.
 
-Os testes de integração usam o MongoDB local e simulam a resposta da Brevo. A entrega na caixa de entrada depende da chave, do remetente e da ativação no provedor. A proteção da gravação de candidaturas no servidor entra com a API de candidaturas. A recuperação de senha continua prevista para sua própria etapa.
+Os testes de integração usam o MongoDB local e simulam a resposta da Brevo. A entrega na caixa de entrada depende da chave, do remetente e da ativação no provedor. A proteção da gravação de candidaturas no servidor entra com a API de candidaturas. O mesmo remetente é usado na [recuperação de senha](recuperacao-de-senha.md).

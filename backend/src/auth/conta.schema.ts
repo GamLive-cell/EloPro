@@ -32,6 +32,12 @@ export class Conta {
   @Prop({ required: true, select: false })
   senhaHash!: string;
 
+  @Prop({ default: 0 })
+  versaoSenha?: number;
+
+  @Prop({ select: false })
+  ultimoLinkSenhaEm?: Date;
+
   @Prop({ required: true, enum: TipoConta, type: String, immutable: true })
   tipo!: TipoConta;
 

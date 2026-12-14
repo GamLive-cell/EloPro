@@ -16,7 +16,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { ContaAtual } from './conta';
 import { Conta } from './conta.schema';
-import { EmailVerificacaoMailer } from './email-verificacao.mailer';
+import { EmailContaMailer } from './email-conta.mailer';
 
 const validadeMinutos = 10;
 const intervaloReenvioSegundos = 60;
@@ -27,7 +27,7 @@ export class EmailVerificacaoService {
   constructor(
     @InjectModel(Conta.name) private readonly contas: Model<Conta>,
     private readonly config: ConfigService,
-    private readonly mailer: EmailVerificacaoMailer,
+    private readonly mailer: EmailContaMailer,
   ) {}
 
   async enviar(conta: ContaAtual) {

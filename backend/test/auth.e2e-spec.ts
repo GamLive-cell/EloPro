@@ -9,10 +9,12 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { AppModule } from '../src/app.module';
 import type { Sessao } from '../src/auth/sessao.schema';
+import type { TokenEmail } from '../src/auth/token-email.schema';
 
 const mongoLocal = 'mongodb://127.0.0.1:27017';
 const bancoDeTeste = `elopro_auth_test_${randomUUID().replaceAll('-', '')}`;
 const ambienteAnterior = {
+  APP_PUBLIC_ORIGIN: process.env.APP_PUBLIC_ORIGIN,
   MONGODB_URI: process.env.MONGODB_URI,
   MONGODB_DB: process.env.MONGODB_DB,
   BREVO_API_KEY: process.env.BREVO_API_KEY,
@@ -40,6 +42,7 @@ describe('Contas e login (e2e)', () => {
   let contaDoEngenheiro: { id: string };
 
   beforeAll(async () => {
+    process.env.APP_PUBLIC_ORIGIN = 'http://127.0.0.1:4200';
     process.env.MONGODB_URI = mongoLocal;
     process.env.MONGODB_DB = bancoDeTeste;
     process.env.BREVO_API_KEY = 'chave-ficticia-para-teste';
@@ -514,6 +517,116 @@ describe('Contas e login (e2e)', () => {
       expect(
         (await outro.get('/auth/me').expect(200)).body.emailVerificado,
       ).toBe(true);
+    } finally {
+      transporte.mockRestore();
+    }
+  });
+
+  it('redefine uma senha por link sem indicar quais contas existem e encerra as sessões anteriores', async () => {
+    const servidor = app.getHttpServer();
+    const emitir = (email: string) =>
+      request(servidor)
+        .post('/auth/senha/recuperar')
+        .send({ email })
+        .expect(202);
+    const entrar = (
+      cliente: ReturnType<typeof request.agent>,
+      palavraPasse: string,
+      http: number,
+    ) =>
+      cliente
+        .post('/auth/login')
+        .set('X-Forwarded-For', '192.0.2.11')
+        .send({ email: empresa.email, senha: palavraPasse })
+        .expect(http);
+    const primeiraSessao = request.agent(servidor);
+    const segundaSessao = request.agent(servidor);
+    await entrar(primeiraSessao, senha, 200);
+    await entrar(segundaSessao, senha, 200);
+
+    const links: URL[] = [];
+    const transporte = jest
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async (url, opcoes) => {
+        expect(url).toBe('https://api.brevo.com/v3/smtp/email');
+        const corpo = JSON.parse(opcoes?.body as string) as {
+          subject: string;
+          textContent: string;
+          htmlContent: string;
+          to: { email: string }[];
+        };
+        expect(corpo.to).toEqual([{ email: empresa.email }]);
+        expect(corpo.subject).toBe('Redefina sua senha do EloPro');
+        expect(corpo.htmlContent).toContain('/assets/elopro-oficial.png');
+        const endereco = corpo.textContent.match(/http:\/\/\S+/)?.[0];
+        if (!endereco) throw new Error('O e-mail de teste não contém o link.');
+        links.push(new URL(endereco));
+        return new Response(null, { status: 201 });
+      });
+    const tokens = mongo.collection<TokenEmail>('tokens_email');
+    const tokenDoEmail = async (indice: number) => {
+      const limite = Date.now() + 2500;
+      while (!links[indice] && Date.now() < limite) {
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+      const link = links[indice];
+      expect(link?.pathname).toBe('/recuperar-senha/nova');
+      expect(link.search).toBe('');
+      const token = new URLSearchParams(link.hash.slice(1)).get('token') ?? '';
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      return token;
+    };
+    const novaSenha = 'outra-senha-para-teste-2026';
+    const redefinir = (token: string, palavraPasse = novaSenha) =>
+      request(servidor)
+        .post('/auth/senha/redefinir')
+        .send({ token, senha: palavraPasse });
+
+    try {
+      const ausente = await emitir('recuperacao-ausente@example.com');
+      const presente = await emitir(empresa.email.toUpperCase());
+      expect(ausente.text).toBe(presente.text);
+      const primeiro = await tokenDoEmail(0);
+      const hash = createHash('sha256').update(primeiro).digest('base64url');
+      expect(await tokens.findOne({ _id: hash })).toMatchObject({
+        purpose: 'password-reset',
+        email: empresa.email,
+      });
+      expect(await tokens.findOne({ _id: primeiro })).toBeNull();
+      await emitir(empresa.email);
+      await tokens.updateOne(
+        { _id: hash },
+        { $set: { expiresAt: new Date(0) } },
+      );
+      await redefinir(primeiro).expect(400);
+      expect(links).toHaveLength(1);
+      await mongo.collection('contas').updateOne(
+        { email: empresa.email },
+        {
+          $set: { ultimoLinkSenhaEm: new Date(0) },
+        },
+      );
+      await emitir(empresa.email);
+      const valido = await tokenDoEmail(1);
+      await redefinir(valido, 'curta').expect(400);
+      await primeiraSessao.get('/auth/me').expect(200);
+      const concorrentes = await Promise.all([
+        redefinir(valido),
+        redefinir(valido),
+      ]);
+      expect(
+        concorrentes.map((res) => res.status).sort((a, b) => a - b),
+      ).toEqual([204, 400]);
+      await redefinir(valido).expect(400);
+      await primeiraSessao.get('/auth/me').expect(401);
+      await segundaSessao.get('/auth/me').expect(401);
+      await entrar(request.agent(servidor), senha, 401);
+      const novaSessao = request.agent(servidor);
+      await entrar(novaSessao, novaSenha, 200);
+      expect(
+        (await novaSessao.get('/auth/me').expect(200)).body.emailVerificado,
+      ).toBe(false);
+      expect(await tokens.countDocuments({ email: empresa.email })).toBe(0);
     } finally {
       transporte.mockRestore();
     }

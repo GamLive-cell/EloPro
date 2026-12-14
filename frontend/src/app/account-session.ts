@@ -87,6 +87,14 @@ export class AccountSession {
     this.current.set(null);
   }
 
+  async requestPasswordReset(email: string): Promise<void> {
+    await firstValueFrom(this.http.post('/api/auth/senha/recuperar', {email}).pipe(timeout(8000)));
+  }
+
+  async resetPassword(token: string, senha: string): Promise<void> {
+    await firstValueFrom(this.http.post('/api/auth/senha/redefinir', {token, senha}).pipe(timeout(12000)));
+  }
+
   async sendVerificationCode(): Promise<VerificationRequest> {
     const id = this.current()?.id;
     const response = await firstValueFrom(this.http.post<VerificationRequest>(

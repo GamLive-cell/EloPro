@@ -45,3 +45,15 @@ export class ConfirmarEmailDto {
   @Matches(/^\d{6}$/)
   codigo!: string;
 }
+
+export class RecuperarSenhaDto extends EmailDto {}
+
+export class RedefinirSenhaDto {
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{43}$/)
+  token!: string;
+
+  @IsString()
+  @Length(8, 128)
+  senha!: string;
+}

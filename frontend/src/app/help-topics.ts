@@ -22,7 +22,7 @@ const resumeLimit = `${RESUME_MAX_BYTES / 1_000_000} MB`;
 export const helpTopics = {
   recovery: {
     question: 'Esqueci a senha. Como recupero?',
-    answer: 'Na tela Entrar, abra Esqueci minha senha e informe o e-mail cadastrado. Este fluxo é demonstrativo e a confirmação aparece no próprio site.',
+    answer: 'Abra Esqueci minha senha na tela de login e informe o e-mail da conta. Se o endereço estiver cadastrado, você receberá um link para definir uma nova senha.',
     link: { path: '/recuperar-senha', label: 'Abrir recuperação de senha' },
     matches: /\b(?:esqueci|resetar|recuperar|recuperacao|redefinir)\b.*\b(?:senha|acesso)\b|\bsenha\b.*\b(?:esqueci|recuperar|perdi)\b/,
   },

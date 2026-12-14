@@ -5,6 +5,7 @@ import { OverviewPage } from './overview-page';
 import { ConversationPage } from './conversation-page';
 import { browseOpportunities, signedInAccount } from './account-access';
 import { EmailVerificationPage } from './email-verification-page';
+import { PasswordRecoveryPage } from './password-recovery-page';
 
 const scene=(path:string,key:string)=>({path,component:ScenePage,data:{key}});
 const engineer=signedInAccount('engineer');
@@ -14,7 +15,10 @@ export const routes:Routes=[
   {path:'',component:LandingPage,title:'EloPro | Vagas em engenharia elétrica'},
   scene('entrar','login'), {path:'entrar/perfil',redirectTo:'entrar'},
   scene('cadastro/engenheiro','signup-e'), scene('cadastro/empresa','signup-c'),
-  scene('recuperar-senha','recover'), scene('recuperar-senha/confirmacao','recover-sent'),
+  {path:'recuperar-senha',component:PasswordRecoveryPage,data:{step:'request'},title:'Recuperar senha | EloPro'},
+  {path:'recuperar-senha/confirmacao',component:PasswordRecoveryPage,data:{step:'sent'},title:'Confira seu e-mail | EloPro'},
+  {path:'recuperar-senha/nova',component:PasswordRecoveryPage,data:{step:'reset'},title:'Definir nova senha | EloPro'},
+  {path:'recuperar-senha/concluida',component:PasswordRecoveryPage,data:{step:'done'},title:'Senha atualizada | EloPro'},
   {
     path:'engenheiro',
     children:[

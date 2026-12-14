@@ -11,7 +11,7 @@ A conta guarda nome, e-mail, tipo e estado da verificação. Cada endereço de e
 | `GET /auth/me`        | Cookie da sessão                 | `200` e os dados da conta autenticada.                    |
 | `POST /auth/logout`   | Cookie da sessão                 | `204`. A sessão é removida do banco e o cookie é apagado. |
 
-Os dados devolvidos são `id`, `nome`, `email`, `tipo` e `emailVerificado`. A conta é criada com `emailVerificado` igual a `false`. A [confirmação por código](verificacao-de-email.md) é exigida ao enviar candidaturas. A recuperação de senha está prevista para uma etapa própria.
+Os dados devolvidos são `id`, `nome`, `email`, `tipo` e `emailVerificado`. A conta é criada com `emailVerificado` igual a `false`. A [confirmação por código](verificacao-de-email.md) é exigida ao enviar candidaturas. O [fluxo de recuperação](recuperacao-de-senha.md) envia um link por e-mail e encerra as sessões anteriores após a troca.
 
 O cadastro recebe uma senha de 8 a 128 caracteres. E-mails duplicados retornam `409`, e campos inválidos ou inesperados retornam `400`. O login responde `401` com a mesma mensagem para e-mail desconhecido e senha incorreta. O limite por endereço IP é de cinco cadastros e dez tentativas de login por minuto. Ao ultrapassá-lo, a API responde `429`.
 

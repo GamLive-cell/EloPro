@@ -7,11 +7,12 @@ import { ConfigService } from '@nestjs/config';
 import {
   emailDeConfirmacao,
   emailDoCodigo,
-} from './email-verificacao.conteudo';
+  emailDeRecuperacao,
+} from './email-conta.conteudo';
 
 @Injectable()
-export class EmailVerificacaoMailer {
-  private readonly logger = new Logger(EmailVerificacaoMailer.name);
+export class EmailContaMailer {
+  private readonly logger = new Logger(EmailContaMailer.name);
 
   constructor(private readonly config: ConfigService) {}
 
@@ -21,6 +22,10 @@ export class EmailVerificacaoMailer {
 
   enviar(destinatario: string, codigo: string, validadeMinutos: number) {
     return this.entregar(destinatario, emailDoCodigo(codigo, validadeMinutos));
+  }
+
+  enviarRecuperacao(destinatario: string, url: string) {
+    return this.entregar(destinatario, emailDeRecuperacao(url));
   }
 
   async enviarConfirmacao(destinatario: string) {
