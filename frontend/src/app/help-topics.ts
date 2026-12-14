@@ -39,7 +39,7 @@ export const helpTopics = {
   },
   messages: {
     question: 'Como envio uma mensagem pela candidatura?',
-    answer: 'Depois da seleção para entrevista, a empresa pode iniciar a conversa na triagem. O candidato encontra a conversa em Minhas candidaturas e pode responder depois da primeira mensagem da empresa.',
+    answer: 'Depois da seleção para entrevista, a empresa pode iniciar a conversa na triagem. Nesta versão, as mensagens ficam no navegador em que foram escritas.',
     matches: /\b(?:mensage\w*|convers\w*|chat)\b|\b(?:falo|falar)\b.*\b(?:empresa|recrutador|candidato)\b/,
   },
   match: {

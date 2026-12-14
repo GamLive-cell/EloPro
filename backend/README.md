@@ -79,3 +79,7 @@ O [guia de currículos e fotos](docs/curriculos-e-fotos.md) explica o envio, a p
 ## EloPro Match
 
 Consulte o cálculo, o significado das pendências e as rotas privadas no [guia do EloPro Match](docs/elopro-match.md).
+
+## Candidaturas
+
+O [guia de candidaturas](docs/candidaturas.md) cobre o envio, a triagem, os status e o acesso ao currículo anexado.

@@ -28,7 +28,7 @@ import {
   normalizePhone, optionalPersonalFields, optionalProfileLabels, parseSocialLink, parseSocialLinks, personalFields, ProfileLanguage,
   profileChoices, restoreSocialProfiles, socialFields, SocialNetwork, socialNetwork, socialProfileLabels, todayForInput, validBirthDate,
 } from './profile-details';
-import { downloadResume, ResumeAttachment, resumeSize } from './resume-files';
+import { downloadResume, downloadResumeBlob, ResumeAttachment, resumeSize } from './resume-files';
 import { AccountSession, describeApiError } from './account-session';
 import { accountReturn, verificationPath } from './account-access';
 import { OpeningAnimation } from './brand-opening';
@@ -38,6 +38,15 @@ type Answer = string | boolean | string[];
 const UF = /^[A-Z]{2}$/;
 const digits=(value:string)=>value.replace(/[^\d]/g,'');
 const salaryLabel='Pretensão salarial mensal';
+const feedbackMessages:Record<string,string>={
+  'perfil-salvo':'Perfil profissional salvo.',
+  publicada:'Vaga publicada.',
+  editada:'Vaga atualizada.',
+  encerrada:'Vaga encerrada.',
+  enviada:'Candidatura enviada.',
+  'ja-enviada':'Você já enviou uma candidatura para esta vaga.',
+  status:'Status da candidatura atualizado.',
+};
 const inputMasks: Partial<Record<string,(value:string)=>string>>={
   'Telefone para contato':formatPhone,
   CPF:formatCpf,
@@ -110,6 +119,8 @@ export class ScenePage {
   protected readonly notice=computed(()=>this.query().get('feedback')??'');
   protected readonly vacancyError=computed(()=>
     this.page()==='e-opps'?this.store.publicJobsError():this.page()==='c-jobs'?this.store.ownedJobsError():'');
+  protected readonly applicationsError=computed(()=>['e-apps','c-jobs','c-view','c-screen','c-person'].includes(this.page())
+    ?this.store.applicationsError():'');
   protected readonly isModal=computed(()=>immutableModalKeys.has(this.page()));
   protected readonly viewport=signal(window.innerWidth);
   protected readonly compact=computed(()=>this.viewport()<1024);
@@ -119,6 +130,12 @@ export class ScenePage {
   protected readonly answers=signal<Record<string,Answer>>({});
   protected readonly errs=signal<Record<string,string>>({});
   protected readonly error=signal('');
+  protected readonly pageError=computed(()=>this.error()||this.vacancyError()||this.applicationsError()||
+    (this.notice()==='vaga-indisponivel'?'Esta vaga está indisponível.':
+      this.notice()==='candidatura-indisponivel'?'Esta candidatura está indisponível.':
+      this.notice()==='falha-candidaturas'?'Não foi possível abrir a candidatura.':''));
+  protected readonly feedbackMessage=computed(()=>this.notice()==='enviada'&&!this.compact()
+    ?'':feedbackMessages[this.notice()]??'');
   protected readonly busy=signal(false);
   protected readonly passwordShown=signal(false);
   protected readonly creaHelp=signal(false);
@@ -181,7 +198,8 @@ export class ScenePage {
   protected readonly languageNames=computed(()=>this.languageDraft().map(item=>item.name));
   protected readonly describeLanguage=describeLanguage;
   protected readonly latestBirthDate=todayForInput();
-  protected readonly footerActions=computed(()=>(this.scene()?.surface??[]).filter((i):i is SceneAction=>i.kind==='button'&&!i.navigation&&!i.roleOption));
+  protected readonly footerActions=computed(()=>(this.scene()?.surface??[]).filter((i):i is SceneAction=>
+    i.kind==='button'&&!i.navigation&&!i.roleOption&&i.label!=='Abrir triagem de manutenção'));
   protected readonly roleActions=computed(()=>(this.scene()?.surface??[]).filter((i):i is SceneAction=>i.kind==='button'&&Boolean(i.roleOption)));
   protected readonly navActions=computed(()=>(this.scene()?.surface??[]).filter((i):i is SceneAction=>i.kind==='button'&&Boolean(i.navigation)));
   protected readonly activeNav=computed(()=>{
@@ -395,7 +413,7 @@ export class ScenePage {
         next['Salário máximo']=base.salaryMax!==undefined?base.salaryMax.toLocaleString('pt-BR',{maximumFractionDigits:2}):'';
       }
     }
-    if(key==='c-status')next['Novo status']='Processo encerrado';
+    if(key==='c-status')next['Novo status']=this.selectedApplication()?.status??'';
     this.answers.set(next);
   }
 
@@ -487,17 +505,21 @@ export class ScenePage {
     }
   }
   protected downloadCandidateResume(){
-    return this.downloadAttachment(this.selectedApplication()?.applicant?.resume);
+    const application=this.selectedApplication();
+    return this.downloadAttachment(application?.applicant?.resume,application?.id);
   }
   protected downloadProfileResume(){
     const resume=this.resumeDraft();
     if(resume&&!(resume instanceof File))return this.downloadAttachment(resume);
   }
-  private async downloadAttachment(resume:ResumeAttachment|null|undefined){
+  private async downloadAttachment(resume:ResumeAttachment|null|undefined,applicationId?:string){
     if(!resume||this.resumeDownloading())return;
     this.resumeDownloading.set(true);
     this.error.set('');
-    try {await downloadResume(resume);}
+    try {
+      if(applicationId)downloadResumeBlob(await this.store.readSubmittedResume(applicationId),resume.name);
+      else await downloadResume(resume);
+    }
     catch {this.error.set('Não foi possível baixar o currículo. Tente novamente.');}
     finally {this.resumeDownloading.set(false);}
   }
@@ -561,7 +583,9 @@ export class ScenePage {
     if(s)this.restoreForm(s,this.page());
     this.activeFilters.set({});this.currentPage.set(1);
   }
-  protected sent(id:string){return !this.store.needsEngineerProfile()&&this.store.applications().some(a=>a.jobId===id&&a.candidateKey===this.store.applicantKey());}
+  protected sent(id:string){
+    return !!this.store.accountFor('engineer')&&this.store.applications().some(a=>a.jobId===id&&a.id);
+  }
 
   protected async persistEngineer(){
     if(this.busy()||this.readingPhoto())return;
@@ -757,10 +781,10 @@ export class ScenePage {
           return;
         }
         if(result==='profile-required'){this.navigate('e-profile',{feedback:'complete-perfil',vaga:this.jobId()});return;}
-        this.navigate('e-apps',{feedback:'enviada'});
+        this.navigate('e-apps',{feedback:result==='already'?'ja-enviada':'enviada'});
       } catch(error) {
         this.error.set(error instanceof Error&&!(error instanceof HttpErrorResponse)
-          ?error.message:describeApiError(error,'Não foi possível consultar a vaga.'));
+          ?error.message:describeApiError(error,'Não foi possível enviar a candidatura. Tente novamente.'));
       } finally {
         this.busy.set(false);
       }
@@ -780,16 +804,25 @@ export class ScenePage {
     }
     if(key==='c-close'&&label==='Manter aberta'){this.navigate('c-view');return;}
     if((key==='e-match'&&label==='Entendi')||(key==='e-apply'&&label==='Revisar vaga')){this.navigate('e-detail');return;}
-    if(key==='c-interview'&&label==='Confirmar seleção'||key==='c-status'&&label==='Salvar status'){
+    if((key==='c-interview'&&label==='Confirmar seleção')||(key==='c-status'&&label==='Salvar status')){
       const status=key==='c-interview'?'Selecionada para entrevista':this.fieldValue('Novo status') as Status;
-      if(!this.selectedApplication()||!STATUSES.includes(status)){this.error.set('Selecione um status válido.');return;}
-      this.store.changeStatus(this.jobId(),this.personKey(),status);
-      this.navigate('c-person',{feedback:'status'});return;
+      const application=this.selectedApplication();
+      if(!application||!STATUSES.includes(status)){this.error.set('Selecione um status válido.');return;}
+      this.busy.set(true);
+      this.error.set('');
+      try {
+        await this.store.changeStatus(application,status);
+        this.navigate('c-person',{feedback:'status'});
+      } catch(error) {
+        this.error.set(describeApiError(error,'Não foi possível alterar o status da candidatura.'));
+      } finally {
+        this.busy.set(false);
+      }
+      return;
     }
     if(label==='Publicar vaga')this.store.draft.set(null);
     if(label==='Editar vaga')this.store.draft.set(null);
     if(label==='Entenda o EloPro Match'){this.navigate('e-match');return;}
-    if(label==='Abrir triagem de manutenção'){this.navigate('c-screen',{},'utilities');return;}
     if(label==='Candidatar-me'){this.navigate('e-apply');return;}
     if(label==='Acompanhar candidaturas'){this.navigate('e-apps');return;}
     if(action.target)this.navigate(action.target);
@@ -849,7 +882,7 @@ export class ScenePage {
       if(s==='Engenharia Elétrica')return pending?'Complete seus dados':this.store.engineer().education;
     }
     if(s==='Vale do Cedro'&&x<100)return topTextFormat((this.store.company().brand||this.store.accountFor('company')?.name||'Perfil da empresa').replace(/^Indústria\s+/,''),19);
-    if(['e-opps','e-match','e-apply','c-jobs','c-publish','c-publish-req','c-edit','c-edit-req','c-close'].includes(key)
+    if(['e-opps','e-match','e-apply','e-apps','c-jobs','c-publish','c-publish-req','c-edit','c-edit-req','c-close','c-screen','c-person','c-interview','c-status'].includes(key)
       && s==='Dados de demonstração')return key.startsWith('c-')?'Área da empresa':'Área do engenheiro';
     if(key==='e-opps'&&s==='Vagas, empresas e compatibilidades de demonstração.')return this.catalogMatchNote();
     if(key==='e-opps'&&s==='Ordenação · Maior compatibilidade')return 'Ordenação · '+this.matchOrder();
@@ -862,10 +895,12 @@ export class ScenePage {
       if(y===182&&x===328)return job.context+' · '+job.title+' · '+job.city+', '+job.state;
       if(y===387&&x===328)return this.allCandidates().length+' candidaturas';
       if(y===394&&x===1400)return this.allCandidates().filter(r=>!applicationMatch(job,r.person,r.application).pending.length).length+' perfis atendem a todos os obrigatórios';
+      if(s.startsWith('Pontuações ilustrativas.'))return 'Compatibilidade calculada no envio de cada candidatura.';
     }
     if(job&&['e-detail','e-apply','e-match','c-view','c-close'].includes(key)){
       const isEngineer=key.startsWith('e-');
       if(x===328&&y>=150&&y<=159&&n.size===43||x===328&&y===158&&n.size===41)return job.title;
+      if(key==='e-apply'&&s.endsWith('receberá seu perfil profissional'))return 'A empresa receberá seu perfil profissional';
       if(x===328&&y===216)return job.company+' · '+job.context+' · '+job.city+', '+job.state;
       if(x===328&&y===213)return job.context+' · '+job.city+', '+job.state+' · '+job.mode;
       if(s.startsWith('Publicada em '))return 'Publicada em '+dateLabel(job.published);
@@ -895,6 +930,9 @@ export class ScenePage {
         if(x===1310)return this.selectedApplication()?.status??s;
       }
       if(s.startsWith('A candidatura de ')&&this.selectedApplication()?.applicant)return 'A candidatura de '+person.name+' passará a “Selecionada para entrevista”.';
+      if(key==='c-status'&&s.startsWith('Atualize a situação de '))return 'Atualize a situação desta candidatura.';
+      if(s.startsWith('A candidatura passou para '))return 'A candidatura passou para '+(this.selectedApplication()?.status??'o status escolhido')+'.';
+      if(s==='Resultado demonstrativo')return 'Compatibilidade no envio';
     }
     const data=this.matchData();
     if(x>=1294&&['e-detail','e-apply','e-match','c-person','c-interview','c-status'].includes(key)){
@@ -917,6 +955,7 @@ export class ScenePage {
     if(!('x' in n)||!('y' in n)||n.x===undefined||n.y===undefined)return false;
     if(this.scene()?.role&&n.x<264)return true;
     if(n.kind==='path')return false;
+    if(this.page()==='c-screen'&&n.kind==='button'&&n.label==='Abrir triagem de manutenção')return true;
     if(this.page()==='e-opps'&&n.kind==='text'&&n.str==='Página 1 de 1')return true;
     if(this.engineerComparison()&&n.x>=328&&n.x<1273&&n.y>=554&&n.y<969&&n.kind!=='button')return true;
     if(this.fullProfileComparison()&&n.x>=1270&&n.x<1857&&n.y>=516&&n.y<943&&n.kind!=='button')return true;

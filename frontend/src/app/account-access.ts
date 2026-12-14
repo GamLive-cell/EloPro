@@ -34,17 +34,29 @@ export function signedInAccount(role: AccountRole, completeProfile = false): Can
       if (account.role !== role) return router.parseUrl(accountHome(account.role));
       await store.loadProfile(account);
       const id=route.paramMap.get('job');
+      const path=accountPathname(state.url);
       if(role==='company'){
-        await store.loadCompanyJobs(account);
+        const [,loadedApplications]=await Promise.all([
+          store.loadCompanyJobs(account),
+          store.loadApplications(account),
+        ]);
         const job=store.managedJobs().find(row=>row.id===id);
         if(id&&(!job||!job.open&&/(editar|encerrar)/.test(state.url))){
           return router.createUrlTree(['/empresa/vagas'], {queryParams:{feedback:'vaga-indisponivel'}});
+        }
+        const person=route.paramMap.get('person');
+        if(person&&!store.applications().some(row=>row.jobId===id&&row.candidateKey===person)){
+          return router.createUrlTree(['/empresa/vagas',id,'triagem'], {
+            queryParams:{feedback:loadedApplications?'candidatura-indisponivel':'falha-candidaturas'},
+          });
         }
       }else{
         const [disponivel]=await Promise.all([
           store.loadJobs(completeProfile?id??undefined:undefined),
           completeProfile&&id?store.loadMatch(account,id):
-            accountPathname(state.url)===accountHome('engineer')?store.loadMatch(account):undefined,
+            path===accountHome('engineer')?store.loadMatch(account):undefined,
+          completeProfile||path===accountHome('engineer')||path.startsWith('/engenheiro/candidaturas')
+            ?store.loadApplications(account):undefined,
         ]);
         if(completeProfile&&(!disponivel||!id||!store.job(id)?.open)){
           return router.createUrlTree(['/engenheiro/oportunidades'], {queryParams:{feedback:'vaga-indisponivel'}});
@@ -78,6 +90,7 @@ export const browseOpportunities: CanActivateFn = async route => {
   const [loaded]=await Promise.all([
     store.loadJobs(id),
     engineer?store.loadMatch(engineer,id):undefined,
+    engineer&&id?store.loadApplications(engineer):undefined,
   ]);
   if(id&&!loaded)return router.createUrlTree(['/engenheiro/oportunidades'], {queryParams:{feedback:'vaga-indisponivel'}});
   return true;

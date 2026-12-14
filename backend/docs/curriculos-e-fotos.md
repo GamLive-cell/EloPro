@@ -27,7 +27,7 @@ O Angular usa o prefixo `/api`. O envio multipart tem `perfil` como texto JSON c
 
 Os arquivos ficam nas coleções `perfil_arquivos.files` e `perfil_arquivos.chunks`, criadas pelo GridFS do MongoDB. O perfil em `engenheiros` guarda as referências. O NestJS valida o formulário e os arquivos antes de gravar os dados. Após atualizar as referências, remove as versões substituídas. O download é transmitido em fluxo. [Documentação do MongoDB sobre GridFS](https://www.mongodb.com/docs/drivers/node/current/crud/gridfs/)
 
-As rotas conferem a sessão do engenheiro e devolvem somente o arquivo atual vinculado à conta. O currículo é servido como download. Na triagem de demonstração, a candidatura guarda uma cópia do currículo no navegador usado para enviar. O acesso de empresas em outros dispositivos depende da etapa de candidaturas.
+As rotas do perfil conferem a sessão do engenheiro e devolvem somente o arquivo atual vinculado à conta. O currículo é servido como download. Cada candidatura guarda uma cópia do currículo anexado na hora do envio, acessível ao engenheiro e à empresa titular da vaga. [Candidaturas](candidaturas.md).
 
 ## Verificação
 

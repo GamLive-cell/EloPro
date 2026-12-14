@@ -72,7 +72,9 @@
                 <tr>
                   <td><strong>{{row.job.title}}</strong><p>{{row.job.company}}</p></td>
                   <td>{{row.job.city}}, {{row.job.state}}</td><td>{{dateLabel(row.application.date)}}</td>
-                  <td><span class="badge long" [class]="statuses[row.application.status]">{{row.application.status}}</span></td>
+                  <td><span class="badge long" [class]="statuses[row.application.status]">{{row.application.status}}</span>
+                    @if (!row.application.id) { <p>Registro local</p> }
+                  </td>
                   <td>
                     <div class="application-actions">
                       @if(conversations.available(row.application)){
@@ -97,7 +99,7 @@
                   @let person=row.person;
                   @let evidence=applicationMatch(j,person,row.application);
                   <tr>
-                    <td><div class="person"><span class="initials" aria-hidden="true">{{initials(person.name)}}</span><div><strong>{{person.name}}</strong><p>{{person.education}}</p></div></div></td>
+                    <td><div class="person"><span class="initials" aria-hidden="true">{{initials(person.name)}}</span><div><strong>{{person.name}}</strong><p>{{person.education}}</p><p>{{row.application.status}}</p></div></div></td>
                     <td><strong>{{person.level}}</strong><p>{{person.months}} meses</p></td>
                     <td><div class="certs">@for(cert of person.certifications;track cert){<span class="badge blue">{{cert}}</span>}@empty{<span>Não informado</span>}</div></td>
                     <td><strong>{{money(person.salary)}}</strong><p [class.warn-text]="evidence.salary==='Acima da faixa'">{{evidence.salary==='Dentro da faixa'?'Na faixa':evidence.salary}}</p></td>

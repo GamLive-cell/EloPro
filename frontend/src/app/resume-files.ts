@@ -41,12 +41,6 @@ async function useResumeStore<T>(mode: IDBTransactionMode, operation: (store: ID
   }
 }
 
-export async function saveResume(file: File): Promise<ResumeAttachment> {
-  const attachment = {id:crypto.randomUUID(), name:file.name, size:file.size};
-  await useResumeStore('readwrite', store => store.put(file, attachment.id));
-  return attachment;
-}
-
 export function removeResume(id: string): Promise<undefined> {
   return useResumeStore('readwrite', store => store.delete(id));
 }
@@ -64,10 +58,14 @@ export async function readResume(attachment: ResumeAttachment, signal?: AbortSig
 
 export async function downloadResume(attachment: ResumeAttachment): Promise<void> {
   const file = await readResume(attachment);
+  downloadResumeBlob(file,attachment.name);
+}
+
+export function downloadResumeBlob(file:Blob,name:string):void {
   const url = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream'));
   const link = document.createElement('a');
   link.href = url;
-  link.download = attachment.name;
+  link.download = name;
   document.body.append(link);
   try {link.click();}
   finally {

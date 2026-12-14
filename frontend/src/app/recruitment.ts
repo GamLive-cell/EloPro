@@ -78,12 +78,13 @@ export interface Job {
 }
 
 export interface Application {
+  id?: string;
   jobId: string;
   job?: Job;
   candidateKey: string;
   date: string;
   status: Status;
-  applicant?: Omit<Engineer, 'photo'|'id'|'profileKey'|'personal'>;
+  applicant?: Omit<Engineer, 'photo'|'id'|'profileKey'|'personal'|'email'>;
   match?: MatchResult;
 }
 

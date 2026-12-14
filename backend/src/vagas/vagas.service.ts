@@ -29,6 +29,8 @@ function apresentar(
   };
 }
 
+export type VagaPublica = ReturnType<typeof apresentar>;
+
 function areaDaVaga(title: string) {
   return title
     .normalize('NFD')
@@ -74,9 +76,13 @@ export class VagasService {
   }
 
   async buscar(id: string) {
+    return (await this.buscarComEmpresa(id)).vaga;
+  }
+
+  async buscarComEmpresa(id: string) {
     const vaga = await this.vagas.findById(id).lean().exec();
     if (!vaga) throw new NotFoundException('Vaga não encontrada.');
-    return apresentar(vaga);
+    return { vaga: apresentar(vaga), empresaId: vaga.contaId };
   }
 
   async listarMatches(contaId: string) {

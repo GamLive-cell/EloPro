@@ -2,6 +2,7 @@ import { extname } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -115,6 +116,28 @@ export class ArquivosPerfilService {
     } catch (error) {
       await this.remover(anexos);
       throw error;
+    }
+  }
+
+  async copiarCurriculo(original: AnexoPerfil): Promise<AnexoPerfil> {
+    const copia = {
+      id: new mongo.ObjectId(),
+      nome: original.nome,
+      tamanho: original.tamanho,
+      tipo: original.tipo,
+    };
+    const bucket = this.storage();
+    try {
+      await pipeline(
+        bucket.openDownloadStream(original.id),
+        bucket.openUploadStreamWithId(copia.id, copia.nome),
+      );
+      return copia;
+    } catch {
+      await this.remover({ curriculo: copia });
+      throw new ConflictException(
+        'Não foi possível anexar o currículo. Confira o arquivo no seu perfil e tente novamente.',
+      );
     }
   }
 

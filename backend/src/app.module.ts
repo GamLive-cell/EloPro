@@ -10,6 +10,7 @@ import { AppService } from './app.service';
 import { EngenheirosModule } from './engenheiros/engenheiros.module';
 import { EmpresasModule } from './empresas/empresas.module';
 import { VagasModule } from './vagas/vagas.module';
+import { CandidaturasModule } from './candidaturas/candidaturas.module';
 import { AuthModule } from './auth/auth.module';
 import { ContaPolicy } from './auth/conta.policy';
 
@@ -82,6 +83,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     EngenheirosModule,
     EmpresasModule,
     VagasModule,
+    CandidaturasModule,
   ],
   controllers: [AppController],
   providers: [

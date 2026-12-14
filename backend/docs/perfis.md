@@ -26,7 +26,7 @@ Os caminhos acima são da API NestJS. O Angular usa os mesmos caminhos com o pre
 
 O formulário envia nome, e-mail de contato, formação, senioridade, cidade, UF, jornada, habilidades, idiomas com nível e dados pessoais. A experiência industrial em meses e a disponibilidade de mudança também são gravados. A pretensão salarial usa `R$` e separadores brasileiros durante a digitação. A API recebe o valor numérico em reais. As certificações, o CREA, a pretensão salarial e os dados opcionais podem ser alterados ou removidos.
 
-Os dados pessoais obrigatórios incluem telefone, CPF, nascimento, nacionalidade, estado civil e sexo. Redes sociais, links, identidade de gênero, orientação sexual e cor ou raça são opcionais. As candidaturas de demonstração usam um resumo profissional e excluem o conjunto de dados pessoais do perfil.
+Os dados pessoais obrigatórios incluem telefone, CPF, nascimento, nacionalidade, estado civil e sexo. Redes sociais, links, identidade de gênero, orientação sexual e cor ou raça são opcionais. A candidatura compartilha um resumo profissional e o currículo, quando anexado. [Candidaturas](candidaturas.md).
 
 O formulário formata automaticamente os telefones brasileiros com DDD e traço. A API recebe o número sem a pontuação, com o sinal `+` quando houver código internacional. O CPF é conferido pelos 11 dígitos, pela ausência de sequências repetidas e pelos dígitos verificadores no formulário e na API. A confirmação de existência cadastral depende de acesso à [API Consulta CPF do Serpro](https://www.gov.br/pt-br/servicos/obter-solucao-de-consulta-de-dados-de-cadastro-de-pessoa-fisica-cpf).
 

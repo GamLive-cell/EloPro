@@ -16,6 +16,6 @@ import { Engenheiro, EngenheiroSchema } from './entities/engenheiro.entity';
   ],
   controllers: [EngenheirosController],
   providers: [EngenheirosService, ArquivosPerfilService],
-  exports: [EngenheirosService],
+  exports: [EngenheirosService, ArquivosPerfilService],
 })
 export class EngenheirosModule {}

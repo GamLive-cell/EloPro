@@ -14,5 +14,6 @@ import { VagasService } from './vagas.service';
   ],
   controllers: [VagasController],
   providers: [VagasService],
+  exports: [VagasService],
 })
 export class VagasModule {}

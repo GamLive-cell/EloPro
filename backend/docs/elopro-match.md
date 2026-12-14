@@ -36,7 +36,7 @@ A pretensão salarial é comparada com os limites divulgados. A mobilidade consi
 
 As rotas usam a sessão de engenheiro e respondem com `status: 'perfil-incompleto'` quando faltam dados técnicos. A aplicação busca apenas formação, nível, experiência, certificações, habilidades, pretensão salarial, localização profissional e disponibilidade de mudança para calcular. CPF, gênero, idade, raça, foto e outros dados pessoais ficam fora da consulta. O catálogo público continua disponível para todos.
 
-O resultado é calculado ao consultar a API, usando o perfil e os requisitos vigentes. A triagem de demonstração no mesmo navegador pode apresentar o Match registrado no envio de uma nova candidatura. A triagem entre contas em outros dispositivos depende da persistência de candidaturas.
+O resultado é calculado ao consultar a API, usando o perfil e os requisitos vigentes. A triagem apresenta o Match registrado na hora do envio da candidatura. [Candidaturas](candidaturas.md).
 
 ## Verificação
 

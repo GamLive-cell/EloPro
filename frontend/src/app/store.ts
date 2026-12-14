@@ -1,14 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { AccountSession, describeApiError, type AccountRole, type SessionAccount } from './account-session';
 import { ProfileApi } from './profile-api';
 import { JobsApi, type JobInput } from './jobs-api';
+import { ApplicationsApi } from './applications-api';
 import type { MatchCatalog, MatchDetail, MatchState } from './elopro-match';
 import {
-  Application, Candidate, Company, DEFAULT_COMPANY, DEFAULT_ENGINEER, DEMO_APPLICATIONS,
-  DEMO_CANDIDATES, DEMO_JOBS, Engineer, Job, Status,
+  Application, Candidate, Company, DEFAULT_COMPANY, DEFAULT_ENGINEER, Engineer, Job, Status,
 } from './recruitment';
-import { readResume, removeResume, saveResume } from './resume-files';
+import { readResume, removeResume } from './resume-files';
 
 interface Data {
   jobs: Job[];
@@ -30,21 +30,8 @@ function readDemoStorage(): Partial<Data> {
   try {return JSON.parse(localStorage.getItem(DATA_KEY)??'{}')??{};} catch {return {};}
 }
 
-function loadData(): Data {
-  const saved=readDemoStorage();
-  return {
-    jobs:Array.isArray(saved.jobs)?saved.jobs:DEMO_JOBS,
-    applications:Array.isArray(saved.applications)?saved.applications:DEMO_APPLICATIONS,
-  };
-}
-
 function loadAttachments(id:string):Attachments {
   try {return JSON.parse(localStorage.getItem(attachmentsKey(id))??'{}')??{};} catch {return {};}
-}
-
-function submittedProfile(person:Engineer):NonNullable<Application['applicant']> {
-  const {photo,personal,id,profileKey,...applicant}=person;
-  return applicant;
 }
 
 @Injectable({providedIn:'root'})
@@ -52,6 +39,7 @@ export class RecruitmentStore {
   private readonly session=inject(AccountSession);
   private readonly api=inject(ProfileApi);
   private readonly vacanciesApi=inject(JobsApi);
+  private readonly applicationsApi=inject(ApplicationsApi);
   private readonly publicJobs=signal<Job[]>([]);
   private readonly catalogMatch=signal<{accountId:string;state:MatchState<MatchCatalog>}|null>(null);
   private readonly detailMatch=signal<{accountId:string;jobId:string;state:MatchState<MatchDetail>}|null>(null);
@@ -61,7 +49,10 @@ export class RecruitmentStore {
   readonly publicJobsError=signal('');
   readonly jobsLoading=signal(false);
   readonly ownedJobsError=signal('');
-  private readonly data=signal(loadData());
+  private readonly legacy=readDemoStorage();
+  private readonly submitted=signal<{accountId:string;rows:Application[]}|null>(null);
+  private applicationsRequest=0;
+  readonly applicationsError=signal('');
   private readonly loaded=signal<LoadedProfile|null>(null);
   private readonly profile=computed(()=>{
     const loaded=this.loaded();
@@ -86,22 +77,21 @@ export class RecruitmentStore {
     const owned=this.owned();
     return owned&&owned.accountId===this.accountFor('company')?.id?owned.jobs:[];
   });
-  readonly applications=computed(()=>this.data().applications);
+  readonly applications=computed(()=>{
+    const account=this.session.account();
+    const saved=this.submitted();
+    const rows=saved?.accountId===account?.id?saved?.rows??[]:[];
+    if(account?.role!=='engineer'||!Array.isArray(this.legacy.applications))return rows;
+    const remoteJobs=new Set(rows.map(row=>row.jobId));
+    return [...rows,...this.legacy.applications.filter(row=>
+      row?.candidateKey===account.id&&!remoteJobs.has(row.jobId),
+    )];
+  });
   readonly draft=signal<{target:string;id:string;data:Partial<JobInput>}|null>(null);
   readonly needsEngineerProfile=computed(()=>{
     const person=this.savedEngineer();
     return !!this.accountFor('engineer')&&!(person?.personal&&person.schedule&&person.languages?.length&&person.skills.length);
   });
-  readonly applicantKey=computed(()=>this.accountFor('engineer')?.id??'self');
-
-  constructor(){
-    const sync=(event:StorageEvent)=>{
-      if(event.storageArea!==localStorage||event.key!==DATA_KEY)return;
-      this.data.set(loadData());
-    };
-    window.addEventListener('storage',sync);
-    inject(DestroyRef).onDestroy(()=>window.removeEventListener('storage',sync));
-  }
 
   accountFor(role:AccountRole): SessionAccount|null {
     const account=this.session.account();
@@ -135,6 +125,9 @@ export class RecruitmentStore {
     this.loaded.set(null);
     this.owned.set(null);
     this.draft.set(null);
+    this.applicationsRequest++;
+    this.submitted.set(null);
+    this.applicationsError.set('');
     this.clearMatches();
   }
 
@@ -166,17 +159,39 @@ export class RecruitmentStore {
     }
   }
 
-  private commit(next:Data) {
-    this.data.set(next);
-    try {localStorage.setItem(DATA_KEY,JSON.stringify({...readDemoStorage(),...next}));}
-    catch { /* The current session can still use the demonstration. */ }
+  async loadApplications(account: SessionAccount): Promise<boolean> {
+    const request=++this.applicationsRequest;
+    try {
+      const rows=await this.applicationsApi.list();
+      if(request===this.applicationsRequest&&this.session.account()?.id===account.id){
+        this.submitted.set({accountId:account.id,rows});
+        this.applicationsError.set('');
+      }
+      return true;
+    } catch(error) {
+      if(request===this.applicationsRequest&&this.session.account()?.id===account.id){
+        this.applicationsError.set(describeApiError(error,'Não foi possível consultar as candidaturas.'));
+      }
+      return false;
+    }
+  }
+
+  private rememberApplication(account: SessionAccount, row: Application) {
+    if(this.session.account()?.id!==account.id)return;
+    this.applicationsRequest++;
+    this.submitted.update(current=>{
+      const rows=current?.accountId===account.id?current.rows:[];
+      return {
+        accountId:account.id,
+        rows:rows.some(item=>item.id===row.id)?rows.map(item=>item.id===row.id?row:item):[row,...rows],
+      };
+    });
+    this.applicationsError.set('');
   }
 
   candidate(key:string, jobId:string): Candidate|undefined {
     const submitted=this.applications().find(row=>row.candidateKey===key&&row.jobId===jobId)?.applicant;
-    if(submitted)return {...submitted,key};
-    if(key==='self')return {...submittedProfile(DEFAULT_ENGINEER),key};
-    return DEMO_CANDIDATES.find(c=>c.key===key);
+    return submitted?{...submitted,key,email:''}:undefined;
   }
 
   job(id:string): Job|undefined {
@@ -186,7 +201,8 @@ export class RecruitmentStore {
   }
 
   historyJob(application:Application):Job|undefined {
-    return this.job(application.jobId)??application.job??this.data().jobs.find(row=>row.id===application.jobId);
+    return this.job(application.jobId)??application.job??
+      (Array.isArray(this.legacy.jobs)?this.legacy.jobs.find(row=>row?.id===application.jobId):undefined);
   }
 
   async loadJobs(id?:string):Promise<boolean> {
@@ -230,8 +246,6 @@ export class RecruitmentStore {
     this.publicJobs.update(rows=>job.open?[{...job,managed:false},...rows.filter(row=>row.id!==job.id)]:rows.filter(row=>row.id!==job.id));
   }
 
-  isDemoProfile(): boolean {return !this.savedEngineer();}
-
   async saveEngineer(person:Engineer, file?:File) {
     const account=this.accountFor('engineer');
     if(!account)throw new Error('Entre novamente para salvar o perfil.');
@@ -270,7 +284,9 @@ export class RecruitmentStore {
       try {localStorage.removeItem(attachmentsKey(account.id));}
       catch {return;}
       const oldId=legacy.resume?.id;
-      if(oldId&&!this.applications().some(row=>row.applicant?.resume?.id===oldId)){
+      const usedInLegacy=Array.isArray(this.legacy.applications)&&
+        this.legacy.applications.some(row=>row?.applicant?.resume?.id===oldId);
+      if(oldId&&!usedInLegacy){
         void removeResume(oldId).catch(()=>{});
       }
     }
@@ -306,41 +322,37 @@ export class RecruitmentStore {
     const account=this.accountFor('engineer');
     if(!account||this.needsEngineerProfile())return 'profile-required';
     if(!account.emailVerified)return 'email-required';
-    const [job,comparison]=await Promise.all([
-      this.vacanciesApi.get(jobId),
-      this.vacanciesApi.match(jobId).catch(()=>undefined),
-    ]);
-    if(!job.open)return 'closed';
-    const candidateKey=account.id;
-    if(this.applications().some(a=>a.candidateKey===candidateKey&&a.jobId===jobId))return 'already';
-    const date=new Date().toISOString().slice(0,10);
-    const applicant=submittedProfile(this.engineer());
-    let copyId:string|undefined;
-    if(applicant.resume?.server){
-      try {
-        const file=await readResume(applicant.resume);
-        applicant.resume=await saveResume(new File([file],applicant.resume.name,{type:file.type}));
-        copyId=applicant.resume.id;
-      } catch {
-        throw new Error('Não foi possível incluir o currículo na candidatura. Abra seu perfil e confira o arquivo.');
+    const resume=this.savedEngineer()?.resume;
+    if(resume&&!resume.server)throw new Error('Salve seu perfil para transferir o currículo antigo antes de incluí-lo na candidatura.');
+    try {
+      const result=await this.applicationsApi.submit(jobId,account.id);
+      this.rememberApplication(account,result.application);
+      return result.created?'sent':'already';
+    } catch(error) {
+      if(error instanceof HttpErrorResponse){
+        switch(error.error?.code){
+          case 'EMAIL_NAO_VERIFICADO':return 'email-required';
+          case 'PERFIL_INCOMPLETO':return 'profile-required';
+          case 'VAGA_ENCERRADA':return 'closed';
+        }
       }
+      throw error;
     }
-    const changed=this.accountFor('engineer')?.id!==candidateKey;
-    const duplicate=this.applications().some(a=>a.candidateKey===candidateKey&&a.jobId===jobId);
-    if(changed||duplicate){
-      if(copyId)void removeResume(copyId).catch(()=>{});
-      return changed?'profile-required':'already';
-    }
-    const row:Application={
-      jobId,job,candidateKey,date,status:'Enviada',applicant,
-      match:comparison?.status==='calculado'?comparison.resultado:undefined,
-    };
-    this.commit({...this.data(),applications:[row,...this.applications()]});
-    return 'sent';
   }
-  changeStatus(jobId:string,key:string,status:Status){
-    if(!this.job(jobId)?.managed)return;
-    const applications=this.applications().map(a=>a.jobId===jobId&&a.candidateKey===key?{...a,status}:a);
-    this.commit({...this.data(),applications});
+
+  async changeStatus(application:Application,status:Status){
+    const account=this.accountFor('company');
+    if(!account||!application.id)throw new Error('A candidatura está indisponível.');
+    try {
+      const updated=await this.applicationsApi.updateStatus(application.id,application.status,status);
+      this.rememberApplication(account,updated);
+    } catch(error) {
+      if(error instanceof HttpErrorResponse&&error.status===409)await this.loadApplications(account);
+      throw error;
+    }
+  }
+
+  readSubmittedResume(id:string) {
+    return this.applicationsApi.readResume(id);
   }
 }

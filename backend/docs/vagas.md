@@ -10,7 +10,7 @@ A publicação guarda a vaga no MongoDB. O nome e a descrição apresentados no 
 
 ## Fluxo do candidato
 
-A página inicial e **Oportunidades** consultam o catálogo aberto da API. Os filtros da interface ajudam a buscar por cargo, empresa, localidade, modalidade e outros requisitos. O detalhe apresenta as informações publicadas, incluindo descrição, responsabilidades e faixa salarial. Para se candidatar, o engenheiro precisa entrar, preencher o perfil e verificar o e-mail. Nesta etapa, as candidaturas, a triagem e as conversas continuam no fluxo de demonstração do navegador.
+A página inicial e **Oportunidades** consultam o catálogo aberto da API. Os filtros da interface ajudam a buscar por cargo, empresa, localidade, modalidade e outros requisitos. O detalhe apresenta as informações publicadas, incluindo descrição, responsabilidades e faixa salarial. Para se candidatar, o engenheiro precisa entrar, preencher o perfil e verificar o e-mail. [Envio e triagem de candidaturas](candidaturas.md).
 
 ## API
 

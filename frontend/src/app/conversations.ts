@@ -71,10 +71,9 @@ export class Conversations {
   }
 
   belongsToEngineer(application:Application):boolean {
-    if(this.store.needsEngineerProfile())return false;
-    if(application.candidateKey===this.store.applicantKey())return true;
-    // The sample recruiter and engineer dashboards use the same demo candidate.
-    return application.candidateKey==='mariana'&&this.store.isDemoProfile()&&this.available(application);
+    return !!this.store.accountFor('engineer')&&this.store.applications().some(row=>
+      row.jobId===application.jobId&&row.candidateKey===application.candidateKey,
+    );
   }
 
   room(jobId:string,key:string,party:ConversationParty){

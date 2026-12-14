@@ -806,6 +806,225 @@ describe('Contas e login (e2e)', () => {
     );
   });
 
+  it('persiste candidaturas únicas, preserva o currículo enviado e restringe a triagem à empresa da vaga', async () => {
+    const servidor = app.getHttpServer();
+    const titular = request.agent(servidor);
+    const outroEngenheiro = request.agent(servidor);
+    const titularEmpresa = request.agent(servidor);
+    const outraEmpresa = request.agent(servidor);
+    const credenciais = [
+      [titular, { ...engenheiro, email: 'envio@example.com' }],
+      [outroEngenheiro, { ...engenheiro, email: 'outro-envio@example.com' }],
+      [titularEmpresa, { ...empresa, email: 'dona-da-vaga@example.com' }],
+      [outraEmpresa, { ...empresa, email: 'empresa-sem-acesso@example.com' }],
+    ] as const;
+    for (const [sessao, dados] of credenciais) {
+      await sessao
+        .post('/auth/cadastro')
+        .set('X-Forwarded-For', '192.0.2.80')
+        .send(dados)
+        .expect(201);
+      await sessao
+        .post('/auth/login')
+        .set('X-Forwarded-For', '192.0.2.80')
+        .send({ email: dados.email, senha })
+        .expect(200);
+    }
+    const conta = (await titular.get('/auth/me').expect(200)).body as {
+      id: string;
+      email: string;
+    };
+    const outraConta = (await outroEngenheiro.get('/auth/me').expect(200))
+      .body as { id: string; email: string };
+    const perfil = {
+      nome: 'Engenheira da candidatura',
+      emailContato: 'privado@example.com',
+      formacao: 'Engenharia Elétrica',
+      nivelProfissional: 'JUNIOR',
+      experienciaIndustrialMeses: 18,
+      certificacoes: ['NR-10'],
+      habilidades: ['Automação industrial'],
+      cidade: 'Joinville',
+      estado: 'SC',
+      jornada: 'Integral',
+      idiomas: [{ nome: 'Português', nivel: 'Nativo' }],
+      dadosPessoais: {
+        telefone: '48999998888',
+        cpf: '52998224725',
+        nascimento: '1997-04-20',
+        nacionalidade: 'Brasileira',
+        estadoCivil: 'Prefiro não informar',
+        sexo: 'Feminino',
+        identidadeGenero: 'Dado pessoal de teste',
+      },
+    };
+    const vagaId = randomUUID();
+    const vaga = {
+      title: 'Engenharia de automação',
+      description: 'Atuação em instalações industriais.',
+      duties: 'Acompanhar projetos.',
+      city: 'Joinville',
+      state: 'SC',
+      mode: 'Presencial',
+      education: 'Engenharia Elétrica',
+      level: 'Júnior',
+      min: 12,
+      certifications: ['NR-10'],
+      skills: ['Automação industrial'],
+      considerMove: true,
+    };
+    await titularEmpresa
+      .post('/vagas')
+      .send({ ...vaga, publicacaoId: vagaId })
+      .expect(201);
+    const url = '/candidaturas/vagas/' + vagaId;
+    const enviar = () => titular.post(url).send({ contaId: conta.id });
+    await request(servidor).get('/candidaturas').expect(401);
+    await titularEmpresa.post(url).send({ contaId: conta.id }).expect(403);
+    await titular.post(url).send({ contaId: outraConta.id }).expect(403);
+    const semVerificar = await enviar().expect(403);
+    expect(semVerificar.body.code).toBe('EMAIL_NAO_VERIFICADO');
+    await mongo
+      .collection('contas')
+      .updateMany(
+        { email: { $in: [conta.email, outraConta.email] } },
+        { $set: { emailVerificado: true } },
+      );
+    const incompleto = await enviar().expect(409);
+    expect(incompleto.body.code).toBe('PERFIL_INCOMPLETO');
+    await titular
+      .post(url)
+      .send({ contaId: conta.id, status: 'Em análise' })
+      .expect(400);
+
+    const arquivo = Buffer.from(
+      'Currículo enviado para automação industrial.',
+      'utf8',
+    );
+    const foto = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+cTYQAAAAASUVORK5CYII=',
+      'base64',
+    );
+    await titular
+      .put('/engenheiros/me/anexos')
+      .field('contaId', conta.id)
+      .field('perfil', JSON.stringify(perfil))
+      .attach('foto', foto, 'foto.png')
+      .attach('curriculo', arquivo, 'Currículo original.txt')
+      .expect(200);
+
+    const respostas = await Promise.all([
+      enviar().expect(201),
+      enviar().expect(201),
+    ]);
+    expect(respostas.filter((res) => res.body.criada === true)).toHaveLength(1);
+    expect(respostas.filter((res) => res.body.criada === false)).toHaveLength(
+      1,
+    );
+    const recebida = respostas[0].body.candidatura as { id: string };
+    expect(respostas[1].body.candidatura.id).toBe(recebida.id);
+    expect(
+      await mongo.collection('candidaturas').countDocuments({ vagaId }),
+    ).toBe(1);
+    const anexos = mongo.collection('perfil_arquivos.files');
+    expect(
+      await anexos.countDocuments({ filename: 'Currículo original.txt' }),
+    ).toBe(2);
+
+    const recebidas = await titularEmpresa
+      .get('/candidaturas')
+      .expect('Cache-Control', 'no-store')
+      .expect(200);
+    expect(recebidas.body).toEqual([
+      expect.objectContaining({
+        id: recebida.id,
+        jobId: vagaId,
+        status: 'Enviada',
+        applicant: expect.objectContaining({ name: perfil.nome }),
+        match: expect.objectContaining({ score: 100 }),
+      }),
+    ]);
+    const dados = recebidas.body[0].applicant;
+    for (const chave of [
+      'personal',
+      'dadosPessoais',
+      'email',
+      'emailContato',
+      'photo',
+      'foto',
+      'contaId',
+    ]) {
+      expect(dados).not.toHaveProperty(chave);
+    }
+    expect(recebidas.text).not.toContain(perfil.dadosPessoais.cpf);
+    expect(recebidas.text).not.toContain(perfil.dadosPessoais.identidadeGenero);
+
+    const download = '/candidaturas/' + recebida.id + '/curriculo';
+    const status = '/candidaturas/' + recebida.id + '/status';
+    const entrevista = {
+      statusAnterior: 'Enviada',
+      status: 'Selecionada para entrevista',
+    };
+    await outraEmpresa.get('/candidaturas').expect(200, []);
+    await outroEngenheiro.get('/candidaturas').expect(200, []);
+    await outraEmpresa.get(download).expect(404);
+    await outroEngenheiro.get(download).expect(404);
+    await outraEmpresa.patch(status).send(entrevista).expect(404);
+    await titular.patch(status).send(entrevista).expect(403);
+
+    await titular
+      .put('/engenheiros/me/anexos')
+      .field('contaId', conta.id)
+      .field(
+        'perfil',
+        JSON.stringify({ ...perfil, nome: 'Nome atualizado no perfil' }),
+      )
+      .field('removerCurriculo', 'true')
+      .expect(200);
+    expect(
+      await anexos.countDocuments({ filename: 'Currículo original.txt' }),
+    ).toBe(1);
+    await titularEmpresa
+      .get(download)
+      .expect('Content-Disposition', /Curr%C3%ADculo%20original\.txt/)
+      .expect(200, arquivo);
+    await titular.get(download).expect(200, arquivo);
+    await titularEmpresa.patch(status).send(entrevista).expect(200);
+    await titularEmpresa.patch(status).send(entrevista).expect(200);
+    await titularEmpresa
+      .patch(status)
+      .send({ ...entrevista, status: 'Em análise' })
+      .expect(409);
+    const historico = await titular.get('/candidaturas').expect(200);
+    expect(historico.body[0]).toMatchObject({
+      id: recebida.id,
+      status: 'Selecionada para entrevista',
+      applicant: { name: perfil.nome },
+    });
+
+    const vagaSemAnexo = randomUUID();
+    await titularEmpresa
+      .post('/vagas')
+      .send({ ...vaga, publicacaoId: vagaSemAnexo })
+      .expect(201);
+    const semCurriculo = await titular
+      .post('/candidaturas/vagas/' + vagaSemAnexo)
+      .send({ contaId: conta.id })
+      .expect(201);
+    expect(semCurriculo.body.candidatura.applicant).not.toHaveProperty(
+      'resume',
+    );
+
+    await titularEmpresa.patch('/vagas/' + vagaId + '/encerrar').expect(200);
+    await outroEngenheiro.put('/engenheiros/me').send(perfil).expect(200);
+    const encerrada = await outroEngenheiro
+      .post(url)
+      .send({ contaId: outraConta.id })
+      .expect(409);
+    expect(encerrada.body.code).toBe('VAGA_ENCERRADA');
+    expect((await enviar().expect(201)).body.criada).toBe(false);
+  }, 30_000);
+
   it('guarda e substitui anexos privados do perfil no GridFS', async () => {
     const servidor = app.getHttpServer();
     const titular = request.agent(servidor);
@@ -854,6 +1073,9 @@ describe('Contas e login (e2e)', () => {
         .field('perfil', JSON.stringify(dados))
         .field('contaId', contaId);
     const arquivos = mongo.collection('perfil_arquivos.files');
+    const blocos = mongo.collection('perfil_arquivos.chunks');
+    const arquivosAnteriores = await arquivos.countDocuments();
+    const blocosAnteriores = await blocos.countDocuments();
     await enviar({ ...perfil, idiomas: [] })
       .attach('foto', png, 'foto.png')
       .expect(400);
@@ -867,7 +1089,7 @@ describe('Contas e login (e2e)', () => {
     await enviar(perfil, '000000000000000000000000')
       .attach('curriculo', pdf, 'cv.pdf')
       .expect(403);
-    expect(await arquivos.countDocuments()).toBe(0);
+    expect(await arquivos.countDocuments()).toBe(arquivosAnteriores);
 
     const salvo = await enviar()
       .attach('foto', png, 'foto.png')
@@ -907,7 +1129,7 @@ describe('Contas e login (e2e)', () => {
     const novoAnexo =
       '/engenheiros/me/curriculo/' + String(trocado.body.curriculo.id);
     expect(trocado.body.curriculo.tamanho).toBe(grande.length);
-    expect(await arquivos.countDocuments()).toBe(2);
+    expect(await arquivos.countDocuments()).toBe(arquivosAnteriores + 2);
     await titular.get(anexo).expect(404);
     await outraSessao
       .get(novoAnexo)
@@ -921,10 +1143,8 @@ describe('Contas e login (e2e)', () => {
     expect(removido.body).toMatchObject({ foto: null, curriculo: null });
     await titular.get(foto).expect(404);
     await titular.get(novoAnexo).expect(404);
-    expect(await arquivos.countDocuments()).toBe(0);
-    expect(
-      await mongo.collection('perfil_arquivos.chunks').countDocuments(),
-    ).toBe(0);
+    expect(await arquivos.countDocuments()).toBe(arquivosAnteriores);
+    expect(await blocos.countDocuments()).toBe(blocosAnteriores);
   }, 30_000);
 
   it('redefine uma senha por link sem indicar quais contas existem e encerra as sessões anteriores', async () => {

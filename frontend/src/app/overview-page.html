@@ -9,7 +9,7 @@
       <button class="top-exit" type="button" [disabled]="signingOut()" (click)="logout()">{{signingOut()?'Saindo…':'Sair'}}</button>
     </header>
     <main class="overview-content" aria-labelledby="overview-title" eloTabSwipe (tabSwipe)="openTab($event)">
-      @if (logoutError()) { <p role="alert">{{logoutError()}}</p> }
+      @if (logoutError()||store.applicationsError(); as message) { <p role="alert">{{message}}</p> }
       <header class="overview-title">
         @if (isCompany) {
           <div><p class="overview-company">{{store.company().brand || store.accountFor('company')?.name}}</p><h1 id="overview-title">Visão geral</h1></div>
@@ -67,7 +67,7 @@
             <ul class="overview-list applicant-list">
               @for (row of applications().slice(0,4); track row.job.id+':'+row.application.candidateKey) {
                 <li>
-                  <span class="row-main"><strong>{{row.job.title}}</strong><small>{{row.job.company}} · {{dateLabel(row.application.date)}}</small></span>
+                  <span class="row-main"><strong>{{row.job.title}}</strong><small>{{row.job.company}} · {{dateLabel(row.application.date)}}{{row.application.id?'':' · Registro local'}}</small></span>
                   <span class="list-state" [class.state-closed]="row.application.status==='Processo encerrado'" [class.state-interview]="row.application.status==='Selecionada para entrevista'">{{row.application.status}}</span>
                 </li>
               } @empty {

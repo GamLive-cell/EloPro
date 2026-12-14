@@ -144,11 +144,9 @@
       </div>
     }
   }
-  @if (error() || vacancyError() || notice()==='vaga-indisponivel' || ['perfil-salvo','publicada','editada','encerrada'].includes(notice())) {
-    <div [attr.role]="error()||vacancyError()||notice()==='vaga-indisponivel'?'alert':'status'" class="toast" [class.error]="error()||vacancyError()||notice()==='vaga-indisponivel'" [class.app-toast]="compact() && s.role">
-      {{error()||vacancyError()||
-        (notice()==='vaga-indisponivel'?'Esta vaga está indisponível.':notice()==='publicada'?'Vaga publicada.':
-        notice()==='editada'?'Vaga atualizada.':notice()==='encerrada'?'Vaga encerrada.':'Perfil profissional salvo.')}}
+  @if (pageError() || feedbackMessage(); as message) {
+    <div [attr.role]="pageError()?'alert':'status'" class="toast" [class.error]="pageError()" [class.app-toast]="compact() && s.role">
+      {{message}}
     </div>
   }
 } @else if (scene()===undefined) {
@@ -436,6 +434,8 @@
   <section class="candidate-details" aria-label="Dados enviados na candidatura">
     <h2>Dados da candidatura</h2>
     <dl>
+      <div><dt>Status</dt><dd>{{selectedApplication()?.status}}</dd></div>
+      <div><dt>Enviada em</dt><dd>{{dateLabel(selectedApplication()?.date??'')}}</dd></div>
       <div><dt>Formação</dt><dd>{{applicant.education}}</dd></div>
       <div><dt>Nível profissional</dt><dd>{{applicant.level}}</dd></div>
       <div><dt>Experiência industrial</dt><dd>{{applicant.months}} meses</dd></div>
