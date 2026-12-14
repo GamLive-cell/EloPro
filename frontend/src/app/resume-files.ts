@@ -2,6 +2,7 @@ export interface ResumeAttachment {
   id: string;
   name: string;
   size: number;
+  server?: true;
 }
 
 export const RESUME_MAX_BYTES = 50_000_000;
@@ -12,6 +13,8 @@ export const RESUME_EXTENSIONS = [
 
 const storeName = 'files';
 const megabytes = new Intl.NumberFormat('pt-BR',{maximumFractionDigits:1});
+export const profileFileUrl = (type: 'foto' | 'curriculo', id: string) =>
+  '/api/engenheiros/me/' + type + '/' + encodeURIComponent(id);
 
 export function resumeSize(bytes:number):string {
   return bytes<1_000_000?Math.max(1,Math.round(bytes/1_000))+' KB':megabytes.format(bytes/1_000_000)+' MB';
@@ -48,7 +51,12 @@ export function removeResume(id: string): Promise<undefined> {
   return useResumeStore('readwrite', store => store.delete(id));
 }
 
-export async function readResume(attachment: ResumeAttachment): Promise<Blob> {
+export async function readResume(attachment: ResumeAttachment, signal?: AbortSignal): Promise<Blob> {
+  if (attachment.server) {
+    const response = await fetch(profileFileUrl('curriculo', attachment.id), {cache:'no-store', signal});
+    if (!response.ok) throw new Error('Não foi possível baixar o currículo salvo na conta.');
+    return response.blob();
+  }
   const file: Blob | undefined = await useResumeStore('readonly', store => store.get(attachment.id));
   if (!file) throw new Error('Currículo indisponível neste navegador.');
   return file;

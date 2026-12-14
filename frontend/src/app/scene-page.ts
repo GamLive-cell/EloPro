@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, HostListener, inject, signal, untracked } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -335,8 +335,8 @@ export class ScenePage {
       const p=this.store.engineer();
       const account=this.store.accountFor('engineer');
       const newAccount=!this.store.savedEngineer();
-      this.profilePhoto.set(newAccount?undefined:p.photo);
-      this.resumeDraft.set(newAccount?undefined:p.resume);
+      this.profilePhoto.set(newAccount?undefined:p.photo??undefined);
+      this.resumeDraft.set(newAccount?undefined:p.resume??undefined);
       this.resumeForAnalysis.set(undefined);
       this.languageDraft.set(newAccount?[]:(p.languages??[]).map(item=>typeof item==='string'?{name:item,level:''}:item));
       Object.assign(next,{
@@ -476,13 +476,19 @@ export class ScenePage {
       this.errs.update(errors=>({...errors,Idiomas:''}));
     }
   }
-  protected async downloadCandidateResume(){
-    const resume=this.selectedApplication()?.applicant?.resume;
+  protected downloadCandidateResume(){
+    return this.downloadAttachment(this.selectedApplication()?.applicant?.resume);
+  }
+  protected downloadProfileResume(){
+    const resume=this.resumeDraft();
+    if(resume&&!(resume instanceof File))return this.downloadAttachment(resume);
+  }
+  private async downloadAttachment(resume:ResumeAttachment|null|undefined){
     if(!resume||this.resumeDownloading())return;
     this.resumeDownloading.set(true);
     this.error.set('');
     try {await downloadResume(resume);}
-    catch {this.error.set('Não foi possível baixar o currículo neste navegador.');}
+    catch {this.error.set('Não foi possível baixar o currículo. Tente novamente.');}
     finally {this.resumeDownloading.set(false);}
   }
   protected options(field:Field):string[]{
@@ -743,7 +749,8 @@ export class ScenePage {
         if(result==='profile-required'){this.navigate('e-profile',{feedback:'complete-perfil',vaga:this.jobId()});return;}
         this.navigate('e-apps',{feedback:'enviada'});
       } catch(error) {
-        this.error.set(describeApiError(error,'Não foi possível consultar a vaga.'));
+        this.error.set(error instanceof Error&&!(error instanceof HttpErrorResponse)
+          ?error.message:describeApiError(error,'Não foi possível consultar a vaga.'));
       } finally {
         this.busy.set(false);
       }

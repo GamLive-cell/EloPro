@@ -10,17 +10,17 @@
     <strong id="profile-photo-title">Foto de perfil</strong>
     <div class="actions">
       <input #picker type="file" hidden accept="image/jpeg,image/png,image/webp" (change)="selectPhoto(picker, editor)">
-      <button #chooseButton type="button" class="outline" [disabled]="loading()" (click)="picker.click()">
+      <button #chooseButton type="button" class="outline" [disabled]="loading()||disabled()" (click)="picker.click()">
         {{ photo() ? 'Trocar foto' : 'Adicionar foto' }}
       </button>
       @if (photo()) {
-        <button type="button" class="outline" [disabled]="loading()" (click)="removePhoto()">Remover foto</button>
+        <button type="button" class="outline" [disabled]="loading()||disabled()" (click)="removePhoto()">Remover foto</button>
       }
     </div>
     @if (error()) {
       <small class="photo-error" role="alert">{{ error() }}</small>
     } @else {
-      <small>{{ loading() ? 'Preparando foto…' : 'Salva neste navegador.' }}</small>
+      <small>{{ loading() ? 'Preparando foto…' : 'A foto é atualizada ao salvar o perfil.' }}</small>
     }
   </div>
 </div>

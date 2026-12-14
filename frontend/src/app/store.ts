@@ -7,7 +7,7 @@ import {
   Application, Candidate, Company, DEFAULT_COMPANY, DEFAULT_ENGINEER, DEMO_APPLICATIONS,
   DEMO_CANDIDATES, DEMO_JOBS, Engineer, Job, Status,
 } from './recruitment';
-import { removeResume, saveResume } from './resume-files';
+import { readResume, removeResume, saveResume } from './resume-files';
 
 interface Data {
   jobs: Job[];
@@ -101,9 +101,14 @@ export class RecruitmentStore {
     if(account.role==='engineer'){
       const person=await this.api.readEngineer();
       if(this.accountFor('engineer')?.id===account.id){
+        const legacy=loadAttachments(account.id);
         this.loaded.set({
           accountId:account.id,
-          engineer:person?{...person,...loadAttachments(account.id),profileKey:account.id}:undefined,
+          engineer:person?{
+            ...person,profileKey:account.id,
+            photo:person.photo===undefined?legacy.photo:person.photo,
+            resume:person.resume===undefined?legacy.resume:person.resume,
+          }:undefined,
         });
       }
     }else{
@@ -189,38 +194,43 @@ export class RecruitmentStore {
   async saveEngineer(person:Engineer, file?:File) {
     const account=this.accountFor('engineer');
     if(!account)throw new Error('Entre novamente para salvar o perfil.');
-    const oldAttachments=loadAttachments(account.id);
-    const attachments:Attachments={photo:person.photo,resume:person.resume};
-    if(file){
-      try {attachments.resume=await saveResume(file);}
-      catch {throw new Error('Não foi possível guardar o currículo. Libere espaço no navegador ou remova o anexo para salvar o perfil.');}
+    const previous=this.savedEngineer();
+    const legacy=loadAttachments(account.id);
+    const photo=person.photo?.startsWith('data:image/jpeg;base64,')
+      ? await fetch(person.photo).then(response=>response.blob())
+      : previous?.photo&&!person.photo?null:undefined;
+
+    let resume:File|null|undefined=file;
+    if(!resume&&person.resume&&!person.resume.server){
+      try {
+        const legacyFile=await readResume(person.resume);
+        resume=new File([legacyFile],person.resume.name,{type:legacyFile.type});
+      } catch {
+        throw new Error('O currículo antigo não está disponível. Anexe o arquivo novamente ou remova-o para salvar.');
+      }
     }
+    if(!resume&&previous?.resume&&!person.resume)resume=null;
+    if(this.accountFor('engineer')?.id!==account.id)throw new Error('A conta mudou. Abra o perfil novamente.');
 
     let saved:Engineer;
     try {
-      saved=await this.api.saveEngineer(person);
+      saved=await this.api.saveEngineer(person,account.id,{photo,resume});
     } catch(error) {
-      if(file&&attachments.resume)void removeResume(attachments.resume.id).catch(()=>{});
+      if(error instanceof HttpErrorResponse&&error.status===413){
+        throw new Error('O arquivo excede o limite de envio. O currículo pode ter até 50 MB.');
+      }
       throw new Error(describeApiError(error,'Revise os campos do perfil e tente novamente.'));
     }
-    try {
-      const key=attachmentsKey(account.id);
-      if(attachments.photo||attachments.resume)localStorage.setItem(key,JSON.stringify(attachments));
-      else if(oldAttachments.photo||oldAttachments.resume)localStorage.removeItem(key);
-    } catch {
-      if(file&&attachments.resume)void removeResume(attachments.resume.id).catch(()=>{});
-      if(this.accountFor('engineer')?.id===account.id){
-        this.loaded.set({accountId:account.id,engineer:{...saved,...oldAttachments,profileKey:account.id}});
-      }
-      throw new Error('Os dados do perfil foram salvos. Libere espaço no navegador para guardar a foto ou o currículo.');
-    }
     if(this.accountFor('engineer')?.id===account.id){
-      this.loaded.set({accountId:account.id,engineer:{...saved,...attachments,profileKey:account.id}});
+      this.loaded.set({accountId:account.id,engineer:{...saved,profileKey:account.id}});
     }
-    const oldResume=oldAttachments.resume;
-    if(oldResume&&oldResume.id!==attachments.resume?.id&&
-        !this.applications().some(row=>row.applicant?.resume?.id===oldResume.id)) {
-      void removeResume(oldResume.id).catch(()=>{});
+    if(legacy.photo||legacy.resume){
+      try {localStorage.removeItem(attachmentsKey(account.id));}
+      catch {return;}
+      const oldId=legacy.resume?.id;
+      if(oldId&&!this.applications().some(row=>row.applicant?.resume?.id===oldId)){
+        void removeResume(oldId).catch(()=>{});
+      }
     }
   }
 
@@ -259,7 +269,24 @@ export class RecruitmentStore {
     const candidateKey=account.id;
     if(this.applications().some(a=>a.candidateKey===candidateKey&&a.jobId===jobId))return 'already';
     const date=new Date().toISOString().slice(0,10);
-    const row:Application={jobId,job,candidateKey,date,status:'Enviada',applicant:submittedProfile(this.engineer())};
+    const applicant=submittedProfile(this.engineer());
+    let copyId:string|undefined;
+    if(applicant.resume?.server){
+      try {
+        const file=await readResume(applicant.resume);
+        applicant.resume=await saveResume(new File([file],applicant.resume.name,{type:file.type}));
+        copyId=applicant.resume.id;
+      } catch {
+        throw new Error('Não foi possível incluir o currículo na candidatura. Abra seu perfil e confira o arquivo.');
+      }
+    }
+    const changed=this.accountFor('engineer')?.id!==candidateKey;
+    const duplicate=this.applications().some(a=>a.candidateKey===candidateKey&&a.jobId===jobId);
+    if(changed||duplicate){
+      if(copyId)void removeResume(copyId).catch(()=>{});
+      return changed?'profile-required':'already';
+    }
+    const row:Application={jobId,job,candidateKey,date,status:'Enviada',applicant};
     this.commit({...this.data(),applications:[row,...this.applications()]});
     return 'sent';
   }

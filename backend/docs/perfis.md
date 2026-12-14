@@ -9,7 +9,7 @@ Engenheiros e empresas podem editar seus perfis assim que entram na conta. O Elo
 3. Complete os campos obrigatórios e salve. O Angular consulta o perfil da conta ao voltar à página ou ao abrir o site em outro navegador.
 4. Para trocar de conta, use **Sair** na Visão geral e entre com o e-mail de acesso e a senha.
 
-O nome do cadastro e o e-mail de acesso preenchem os campos iniciais de contato do engenheiro. As outras informações são preenchidas no perfil. O e-mail de contato pode ser editado sem alterar o e-mail de acesso. A análise opcional do currículo pode sugerir valores para o formulário. A sugestão só é gravada no perfil depois de confirmada e salva. Ao escolher a foto, arraste a imagem ou use as setas do teclado para ajustar a posição e controle o zoom. A prévia circular mostra o enquadramento que aparecerá no perfil. Clique em **Usar foto** e salve o perfil. A foto e o arquivo do currículo ficam no navegador atual, vinculados ao identificador da conta. O armazenamento de arquivos no servidor está previsto para a etapa 6.
+O nome do cadastro e o e-mail de acesso preenchem os campos iniciais de contato do engenheiro. As outras informações são preenchidas no perfil. O e-mail de contato pode ser editado sem alterar o e-mail de acesso. O recorte da foto e o currículo ficam vinculados à conta no MongoDB ao salvar o perfil. Consulte o fluxo de envio, análise opcional e download no [guia de currículos e fotos](curriculos-e-fotos.md).
 
 ## Rotas
 

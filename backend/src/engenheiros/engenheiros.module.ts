@@ -1,11 +1,9 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { ArquivosPerfilService } from './arquivos-perfil.service';
 import { EngenheirosService } from './engenheiros.service';
 import { EngenheirosController } from './engenheiros.controller';
-import {
-  Engenheiro,
-  EngenheiroSchema,
-} from './entities/engenheiro.entity';
+import { Engenheiro, EngenheiroSchema } from './entities/engenheiro.entity';
 
 @Module({
   imports: [
@@ -17,6 +15,6 @@ import {
     ]),
   ],
   controllers: [EngenheirosController],
-  providers: [EngenheirosService],
+  providers: [EngenheirosService, ArquivosPerfilService],
 })
 export class EngenheirosModule {}

@@ -8,19 +8,30 @@ import {
 } from '@nestjs/common';
 import { instanceToPlain } from 'class-transformer';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types, isObjectIdOrHexString } from 'mongoose';
+import {
+  Model,
+  Types,
+  isObjectIdOrHexString,
+  type UpdateQuery,
+} from 'mongoose';
 import { type ContaAtual, normalizarEmail } from '../auth/conta';
 
 import { Engenheiro } from './entities/engenheiro.entity';
 import { CreateEngenheiroDto } from './dto/create-engenheiro.dto';
 import { SalvarPerfilDto } from './dto/salvar-perfil.dto';
 import { UpdateEngenheiroDto } from './dto/update-engenheiro.dto';
+import {
+  ArquivosPerfilService,
+  type AlteracoesAnexos,
+  type TipoAnexo,
+} from './arquivos-perfil.service';
 
 @Injectable()
 export class EngenheirosService implements OnModuleInit {
   constructor(
     @InjectModel(Engenheiro.name)
     private readonly engenheiroModel: Model<Engenheiro>,
+    private readonly arquivos: ArquivosPerfilService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -44,16 +55,22 @@ export class EngenheirosService implements OnModuleInit {
     return this.engenheiroModel.findOne({ contaId }).exec();
   }
 
-  async saveProfile(conta: ContaAtual, dto: SalvarPerfilDto) {
+  async saveProfile(
+    conta: ContaAtual,
+    dto: SalvarPerfilDto,
+    alteracoes?: AlteracoesAnexos,
+  ) {
     if (dto.dadosPessoais.nascimento > new Date().toISOString().slice(0, 10)) {
       throw new BadRequestException('Informe uma data de nascimento válida');
     }
 
     const contaId = new Types.ObjectId(conta.id);
+    const anexos = alteracoes ? await this.arquivos.gravar(alteracoes) : {};
     const { pretensaoSalarial, dadosPessoais, ...campos } = dto;
     const update = {
       $set: {
         ...campos,
+        ...anexos,
         dadosPessoais: instanceToPlain(dadosPessoais, {
           exposeUnsetFields: false,
         }),
@@ -69,11 +86,50 @@ export class EngenheirosService implements OnModuleInit {
         : {}),
     };
 
+    if (!Object.keys(anexos).length)
+      return this.atualizarPerfil(contaId, update, 'after');
+
+    const anterior = await this.atualizarPerfil(
+      contaId,
+      update,
+      'before',
+    ).catch(async (error: unknown) => {
+      const atual = await this.findProfile(conta.id).catch(() => undefined);
+      // Em uma falha de conexão, o MongoDB pode já ter aplicado a gravação.
+      if (atual !== undefined) {
+        await this.arquivos.remover({
+          foto: atual?.foto?.id.equals(anexos.foto?.id)
+            ? undefined
+            : anexos.foto,
+          curriculo: atual?.curriculo?.id.equals(anexos.curriculo?.id)
+            ? undefined
+            : anexos.curriculo,
+        });
+      }
+      throw error;
+    });
+    await this.arquivos.remover({
+      foto: 'foto' in anexos ? anterior?.foto : undefined,
+      curriculo: 'curriculo' in anexos ? anterior?.curriculo : undefined,
+    });
+    return this.findProfile(conta.id);
+  }
+
+  async baixarAnexo(contaId: string, tipo: TipoAnexo, id: string) {
+    const perfil = await this.findProfile(contaId);
+    return this.arquivos.servir(tipo, perfil?.[tipo], id);
+  }
+
+  private async atualizarPerfil(
+    contaId: Types.ObjectId,
+    update: UpdateQuery<Engenheiro>,
+    returnDocument: 'before' | 'after',
+  ) {
     try {
       return await this.engenheiroModel
         .findOneAndUpdate({ contaId }, update, {
           upsert: true,
-          returnDocument: 'after',
+          returnDocument,
           runValidators: true,
         })
         .exec();
@@ -81,7 +137,7 @@ export class EngenheirosService implements OnModuleInit {
       if (this.isDuplicate(error)) {
         const perfil = await this.engenheiroModel
           .findOneAndUpdate({ contaId }, update, {
-            returnDocument: 'after',
+            returnDocument,
             runValidators: true,
           })
           .exec();
@@ -144,6 +200,10 @@ export class EngenheirosService implements OnModuleInit {
       throw new NotFoundException('Engenheiro não encontrado');
     }
 
+    await this.arquivos.remover({
+      foto: engenheiro.foto,
+      curriculo: engenheiro.curriculo,
+    });
     return {
       mensagem: 'Engenheiro excluído com sucesso',
     };

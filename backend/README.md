@@ -71,3 +71,7 @@ O [guia de recuperação](docs/recuperacao-de-senha.md) documenta a redefiniçã
 ## Vagas
 
 O [guia de vagas](docs/vagas.md) explica a publicação, o catálogo público e a gestão por empresa.
+
+## Currículos e fotos
+
+O [guia de currículos e fotos](docs/curriculos-e-fotos.md) explica o envio, a persistência no MongoDB e o acesso aos arquivos do perfil.

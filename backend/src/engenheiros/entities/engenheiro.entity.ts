@@ -2,8 +2,26 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { type HydratedDocument, SchemaTypes, type Types } from 'mongoose';
 
 import type { DadosPessoaisDto, IdiomaDto } from '../dto/salvar-perfil.dto';
+import type { AnexoPerfil } from '../arquivos-perfil.service';
 
 export type EngenheiroDocument = HydratedDocument<Engenheiro>;
+
+@Schema({ _id: false })
+class ReferenciaAnexo {
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  id!: AnexoPerfil['id'];
+
+  @Prop({ required: true })
+  nome!: string;
+
+  @Prop({ required: true })
+  tamanho!: number;
+
+  @Prop({ required: true })
+  tipo!: string;
+}
+
+const AnexoPerfilSchema = SchemaFactory.createForClass(ReferenciaAnexo);
 
 @Schema({ timestamps: true, collection: 'engenheiros' })
 export class Engenheiro {
@@ -68,6 +86,12 @@ export class Engenheiro {
 
   @Prop({ type: SchemaTypes.Mixed })
   dadosPessoais?: DadosPessoaisDto;
+
+  @Prop({ type: AnexoPerfilSchema })
+  foto?: AnexoPerfil | null;
+
+  @Prop({ type: AnexoPerfilSchema })
+  curriculo?: AnexoPerfil | null;
 }
 
 export const EngenheiroSchema = SchemaFactory.createForClass(Engenheiro);

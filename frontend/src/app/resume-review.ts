@@ -46,7 +46,7 @@ export class ResumeReview {
     const attachment = this.attachment();
     this.state.set('reading');
     try {
-      const file = attachment instanceof File ? attachment : await readResume(attachment);
+      const file = attachment instanceof File ? attachment : await readResume(attachment, run.signal);
       const result = await analyzeResume(file, attachment.name, run.signal);
       if (run.signal.aborted) return;
       this.suggestions.set(result.suggestions);

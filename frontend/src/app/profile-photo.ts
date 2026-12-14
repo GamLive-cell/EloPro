@@ -18,6 +18,7 @@ const arrowMovement: Partial<Record<string, readonly [number, number]>> = {
 })
 export class ProfilePhoto {
   readonly photo = input<string>();
+  readonly disabled = input(false);
   readonly photoChange = output<string | undefined>();
   readonly loadingChange = output<boolean>();
   protected readonly photoSize = 384;

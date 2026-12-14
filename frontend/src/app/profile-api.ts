@@ -4,6 +4,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom, timeout } from 'rxjs';
 import type { PersonalProfile, ProfileLanguage } from './profile-details';
 import { type Company, type Engineer, LEVELS } from './recruitment';
+import { profileFileUrl } from './resume-files';
 
 const levelValues = ['INICIANTE', 'JUNIOR', 'PLENO', 'SENIOR'] as const;
 
@@ -24,6 +25,8 @@ interface EngineerRecord {
   disponibilidadeMudanca: boolean;
   jornada?: string;
   idiomas?: {nome: string; nivel: ProfileLanguage['level']}[];
+  foto?: {id: string} | null;
+  curriculo?: {id: string; nome: string; tamanho: number} | null;
   dadosPessoais?: {
     telefone: string;
     cpf: string;
@@ -53,10 +56,19 @@ interface CompanyRecord {
 const engineerUrl = '/api/engenheiros/me';
 const companyUrl = '/api/empresas/me';
 
+interface ProfileFileChanges {
+  photo?: Blob | null;
+  resume?: File | null;
+}
+
 function engineerFromRecord(record: EngineerRecord): Engineer {
   const personal = record.dadosPessoais;
   return {
     id: record._id, name: record.nome, email: record.emailContato ?? record.email,
+    photo: record.foto ? profileFileUrl('foto', record.foto.id) : record.foto,
+    resume: record.curriculo ? {
+      id: record.curriculo.id, name: record.curriculo.nome, size: record.curriculo.tamanho, server: true,
+    } : record.curriculo,
     education: record.formacao, crea: record.crea ?? '',
     level: LEVELS[levelValues.indexOf(record.nivelProfissional)],
     months: record.experienciaIndustrialMeses, certifications: record.certificacoes,
@@ -93,9 +105,9 @@ export class ProfileApi {
     return perfil ? companyFromRecord(perfil) : null;
   }
 
-  async saveEngineer(person: Engineer): Promise<Engineer> {
+  async saveEngineer(person: Engineer, accountId: string, changes: ProfileFileChanges): Promise<Engineer> {
     const personal = person.personal;
-    const response = await firstValueFrom(this.http.put<EngineerRecord>(engineerUrl, {
+    const profile = {
       nome: person.name, emailContato: person.email, formacao: person.education,
       crea: person.crea, nivelProfissional: levelValues[LEVELS.indexOf(person.level)],
       experienciaIndustrialMeses: person.months, certificacoes: person.certifications,
@@ -109,7 +121,20 @@ export class ProfileApi {
         redesSociais: personal.socialProfiles, links: personal.socialLinks,
         identidadeGenero: personal.genderIdentity, orientacaoSexual: personal.sexualOrientation, corRaca: personal.raceColor,
       },
-    }).pipe(timeout(8000)));
+    };
+    if (changes.photo === undefined && changes.resume === undefined) {
+      const response = await firstValueFrom(this.http.put<EngineerRecord>(engineerUrl, profile).pipe(timeout(8000)));
+      return engineerFromRecord(response);
+    }
+
+    const body = new FormData();
+    body.set('perfil', JSON.stringify(profile));
+    body.set('contaId', accountId);
+    if (changes.photo) body.set('foto', changes.photo, 'foto.jpg');
+    else if (changes.photo === null) body.set('removerFoto', 'true');
+    if (changes.resume) body.set('curriculo', changes.resume);
+    else if (changes.resume === null) body.set('removerCurriculo', 'true');
+    const response = await firstValueFrom(this.http.put<EngineerRecord>(engineerUrl + '/anexos', body).pipe(timeout(300_000)));
     return engineerFromRecord(response);
   }
 

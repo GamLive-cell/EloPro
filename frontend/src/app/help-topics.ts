@@ -55,7 +55,7 @@ export const helpTopics = {
   },
   resume: {
     question: 'Preciso anexar um currículo?',
-    answer: `O currículo é opcional. Você pode se candidatar com os dados do perfil. Para incluir um arquivo, abra Meu perfil profissional → Anexar currículo e confirme o anexo. O site aceita PDF, Word, documentos de texto e imagens de até ${resumeLimit}.`,
+    answer: `O currículo é opcional. Você pode se candidatar com os dados do perfil. Para incluir um arquivo, abra Meu perfil profissional → Anexar currículo, confirme o anexo e salve o perfil. O site aceita PDF, Word, documentos de texto e imagens de até ${resumeLimit}.`,
     link: { path: '/engenheiro/perfil', label: 'Abrir Meu perfil profissional' },
     matches: /\b(?:curriculo|curriculum|cv|anex\w*|pdf|docx|odt|rtf)\b|\b(?:50 mb|tamanho do arquivo|formatos? de arquivo)\b/,
   },

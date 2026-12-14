@@ -15,8 +15,8 @@ export type Mode = typeof JOB_MODES[number];
 export interface Engineer {
   id?: string;
   profileKey?: string;
-  photo?: string;
-  resume?: ResumeAttachment;
+  photo?: string | null;
+  resume?: ResumeAttachment | null;
   schedule?: string;
   languages?: SavedLanguage[];
   personal?: PersonalProfile;

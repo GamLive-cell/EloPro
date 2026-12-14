@@ -650,6 +650,127 @@ describe('Contas e login (e2e)', () => {
       .expect(409);
   });
 
+  it('guarda e substitui anexos privados do perfil no GridFS', async () => {
+    const servidor = app.getHttpServer();
+    const titular = request.agent(servidor);
+    const outraSessao = request.agent(servidor);
+    const outroEngenheiro = request.agent(servidor);
+    const recrutador = request.agent(servidor);
+    for (const [sessao, email] of [
+      [titular, engenheiro.email],
+      [outraSessao, engenheiro.email],
+      [outroEngenheiro, segundoEngenheiro.email],
+      [recrutador, empresa.email],
+    ] as const) {
+      await sessao
+        .post('/auth/login')
+        .set('X-Forwarded-For', '192.0.2.60')
+        .send({ email, senha })
+        .expect(200);
+    }
+    const perfil = {
+      nome: engenheiro.nome,
+      emailContato: engenheiro.email,
+      formacao: 'Engenharia Elétrica',
+      nivelProfissional: 'JUNIOR',
+      cidade: 'Fortaleza',
+      estado: 'CE',
+      jornada: 'Integral',
+      habilidades: ['Comunicação'],
+      idiomas: [{ nome: 'Português', nivel: 'Nativo' }],
+      dadosPessoais: {
+        telefone: '48999998888',
+        cpf: '52998224725',
+        nascimento: '1997-04-20',
+        nacionalidade: 'Brasileira',
+        estadoCivil: 'Prefiro não informar',
+        sexo: 'Prefiro não informar',
+      },
+    };
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+cTYQAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const pdf = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
+    const enviar = (dados = perfil, contaId = contaDoEngenheiro.id) =>
+      titular
+        .put('/engenheiros/me/anexos')
+        .field('perfil', JSON.stringify(dados))
+        .field('contaId', contaId);
+    const arquivos = mongo.collection('perfil_arquivos.files');
+    await enviar({ ...perfil, idiomas: [] })
+      .attach('foto', png, 'foto.png')
+      .expect(400);
+    await enviar()
+      .attach(
+        'curriculo',
+        Buffer.from('<html>arquivo incorreto</html>'),
+        'cv.pdf',
+      )
+      .expect(400);
+    await enviar(perfil, '000000000000000000000000')
+      .attach('curriculo', pdf, 'cv.pdf')
+      .expect(403);
+    expect(await arquivos.countDocuments()).toBe(0);
+
+    const salvo = await enviar()
+      .attach('foto', png, 'foto.png')
+      .attach('curriculo', pdf, 'Currículo.pdf')
+      .expect(200);
+    const foto = '/engenheiros/me/foto/' + String(salvo.body.foto.id);
+    const anexo =
+      '/engenheiros/me/curriculo/' + String(salvo.body.curriculo.id);
+    const lido = await outraSessao.get('/engenheiros/me').expect(200);
+    expect(lido.body.perfil.curriculo).toMatchObject({
+      nome: 'Currículo.pdf',
+      tamanho: pdf.length,
+    });
+    await outraSessao
+      .get(foto)
+      .expect('Content-Type', 'image/png')
+      .expect('Cache-Control', 'no-store')
+      .expect(200, png);
+    await outraSessao
+      .get(anexo)
+      .expect('Content-Disposition', /attachment;.*Curr%C3%ADculo\.pdf/)
+      .expect('Content-Type', 'application/octet-stream')
+      .expect(200, pdf);
+    await outroEngenheiro.get(anexo).expect(404);
+    await recrutador.get(anexo).expect(403);
+    await request(servidor).get(foto).expect(401);
+
+    await titular
+      .put('/engenheiros/me')
+      .send({ ...perfil, cidade: 'Caucaia' })
+      .expect(200);
+    await titular.get(anexo).expect(200);
+    const grande = Buffer.alloc(17_000_000, 'A');
+    const trocado = await enviar()
+      .attach('curriculo', grande, 'perfil.txt')
+      .expect(200);
+    const novoAnexo =
+      '/engenheiros/me/curriculo/' + String(trocado.body.curriculo.id);
+    expect(trocado.body.curriculo.tamanho).toBe(grande.length);
+    expect(await arquivos.countDocuments()).toBe(2);
+    await titular.get(anexo).expect(404);
+    await outraSessao
+      .get(novoAnexo)
+      .expect('Content-Length', String(grande.length))
+      .expect(200);
+
+    const removido = await enviar()
+      .field('removerFoto', 'true')
+      .field('removerCurriculo', 'true')
+      .expect(200);
+    expect(removido.body).toMatchObject({ foto: null, curriculo: null });
+    await titular.get(foto).expect(404);
+    await titular.get(novoAnexo).expect(404);
+    expect(await arquivos.countDocuments()).toBe(0);
+    expect(
+      await mongo.collection('perfil_arquivos.chunks').countDocuments(),
+    ).toBe(0);
+  }, 30_000);
+
   it('redefine uma senha por link sem indicar quais contas existem e encerra as sessões anteriores', async () => {
     const servidor = app.getHttpServer();
     const emitir = (email: string) =>

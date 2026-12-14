@@ -391,7 +391,7 @@
 </ng-template>
 
 <ng-template #photoField>
-  <elo-profile-photo [photo]="profilePhoto()" (photoChange)="profilePhoto.set($event)" (loadingChange)="readingPhoto.set($event)" />
+  <elo-profile-photo [photo]="profilePhoto()" [disabled]="busy()" (photoChange)="profilePhoto.set($event)" (loadingChange)="readingPhoto.set($event)" />
 </ng-template>
 
 <ng-template #resumeField>
@@ -405,13 +405,16 @@
     <div class="resume-actions">
       <elo-resume-picker [label]="resumeDraft()?'Trocar currículo':'Anexar currículo'" [disabled]="busy()" (selected)="attachResume($event)" />
       @if (resumeDraft(); as resume) {
+        @if ('id' in resume) {
+          <button type="button" class="compact-action mobile-text-action" [disabled]="busy()||resumeDownloading()" (click)="downloadProfileResume()">Baixar currículo</button>
+        }
         <button type="button" class="compact-action mobile-text-action" [disabled]="busy()" (click)="clearResume()">Remover currículo</button>
         @if (!resumeForAnalysis()&&canAnalyzeResume(resume.name)) {
           <button type="button" class="compact-action mobile-text-action" [disabled]="busy()" (click)="resumeForAnalysis.set(resume)">Analisar currículo</button>
         }
       }
     </div>
-    <p>Ao salvar, o arquivo acompanha suas próximas candidaturas nesta demonstração.</p>
+    <p>Salve o perfil para incluir este arquivo na sua conta do EloPro.</p>
     @if (resumeForAnalysis(); as resume) {
       <elo-resume-review [attachment]="resume" [current]="resumeCurrent()" [disabled]="busy()" (applied)="applyResumeSuggestions($event)" />
     }
