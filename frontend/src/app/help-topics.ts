@@ -55,13 +55,13 @@ export const helpTopics = {
   },
   resume: {
     question: 'Preciso anexar um currículo?',
-    answer: `O currículo é opcional. Você pode se candidatar com os dados do perfil. Para incluir um arquivo, abra Meu perfil profissional → Anexar currículo, confirme o anexo e salve o perfil. O site aceita PDF, Word, documentos de texto e imagens de até ${resumeLimit}.`,
+    answer: `O currículo é opcional. Você pode se candidatar com os dados do perfil. Para incluir um arquivo, abra Meu perfil profissional, selecione Anexar currículo, confirme o anexo e salve o perfil. O site aceita PDF, Word, documentos de texto e imagens de até ${resumeLimit}.`,
     link: { path: '/engenheiro/perfil', label: 'Abrir Meu perfil profissional' },
     matches: /\b(?:curriculo|curriculum|cv|anex\w*|pdf|docx|odt|rtf)\b|\b(?:50 mb|tamanho do arquivo|formatos? de arquivo)\b/,
   },
   hiring: {
     question: 'Como publico uma vaga?',
-    answer: 'Na área da empresa, abra Vagas → Publicar vaga. Preencha a descrição, a localização e os requisitos. Depois de publicar, abra a triagem da vaga para avaliar as candidaturas.',
+    answer: 'Na área da empresa, abra Vagas e selecione Publicar vaga. Preencha a descrição, a localização e os requisitos. Depois de publicar, abra a triagem da vaga para avaliar as candidaturas.',
     link: { path: '/empresa/vagas/nova', label: 'Abrir publicação de vaga' },
     matches: /\b(?:publicar|publico|postar|posto|cadastrar|cadastro|criar|crio|anunciar|anuncio|abrir uma)\b.*\bvagas?\b|\bvagas?\b.*\b(?:publicar|anunciar)\b/,
   },

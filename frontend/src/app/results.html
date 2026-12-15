@@ -33,7 +33,7 @@
                     }
                     <p>{{dateLabel(row.job.published)}}</p>
                   </td>
-                  <td class="action"><button type="button" class="outline arrow" (click)="activate.emit({action:'view-opportunity',id:row.job.id})">Ver detalhes<span aria-hidden="true">→</span></button></td>
+                  <td class="action"><button type="button" class="outline arrow" (click)="activate.emit({action:'view-opportunity',id:row.job.id})">Ver detalhes<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></button></td>
                 </tr>
               }
             </tbody>
@@ -78,9 +78,9 @@
                   <td>
                     <div class="application-actions">
                       @if(conversations.available(row.application)){
-                        <a class="history-messages" [routerLink]="['/engenheiro/candidaturas',row.job.id,row.application.candidateKey,'mensagens']">Mensagens <span aria-hidden="true">→</span></a>
+                        <a class="history-messages" [routerLink]="['/engenheiro/candidaturas',row.job.id,row.application.candidateKey,'mensagens']">Mensagens <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></a>
                       }
-                      @if(row.job.open){<button type="button" class="text-button" (click)="activate.emit({action:'view-opportunity',id:row.job.id})">Ver vaga <span aria-hidden="true">→</span></button>}
+                      @if(row.job.open){<button type="button" class="text-button" (click)="activate.emit({action:'view-opportunity',id:row.job.id})">Ver vaga <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></button>}
                     </div>
                   </td>
                 </tr>

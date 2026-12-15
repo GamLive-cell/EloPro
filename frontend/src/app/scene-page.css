@@ -90,7 +90,7 @@
 .req{min-height:42px;display:grid;grid-template-columns:260px 1fr 165px;align-items:center;border-top:1px solid var(--line);gap:4px;font-size:14px}
 .employer .req{grid-template-columns:187px minmax(110px,1fr) 103px}
 .req-name{font-weight:700;display:flex;gap:12px;align-items:center}
-.req-name>span{color:var(--green);width:18px;text-align:center}
+.req-name>.ui-icon{color:var(--green);width:18px}
 .req-state{color:var(--green);font-weight:700;text-align:right}
 .req-desc,.req-state.subtle{color:var(--muted)}
 .req-desc small{display:block;font-size:12px;line-height:1.4}
@@ -117,7 +117,7 @@
 .login-main{padding:clamp(24px,5vw,88px) clamp(22px,5vw,84px) 80px}
 .login-content{width:min(100%,480px);margin-inline:auto}
 .login-home{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-bottom:18px;color:var(--action);font-size:14px;font-weight:680;text-decoration:none}
-.login-home span{font-size:20px;line-height:1}
+.login-home .ui-icon{font-size:20px}
 .login-home:hover,.login-text-link:hover{text-decoration:underline;text-underline-offset:3px}
 .login-content h1{margin:0;color:var(--deep);font-size:clamp(26px,3.3vw,46px);line-height:1.1;letter-spacing:-.045em}
 .login-lead{margin:11px 0 25px;color:var(--muted);font-size:16px;line-height:1.55}
@@ -225,7 +225,13 @@
 .profile-field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px 15px; }
 .profile-field-grid > div { min-width: 0; }
 .profile-wide-field { grid-column: 1 / -1; }
-.profile-field-grid .field input[type=date] { appearance: auto; min-width: 0; }
+/* Keep the horizontal padding off the native date input to avoid overflow on iOS. */
+.date-control { min-width: 0; height: 48px; padding-inline: 14px; border: 1px solid var(--border); border-radius: 7px; background: white; }
+.field .date-control input[type=date] { -webkit-appearance: none; appearance: none; width: 100%; min-width: 0; max-width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; }
+.date-control input::-webkit-date-and-time-value { min-height: 20px; text-align: start; }
+.field.invalid .date-control { border: 2px solid var(--error); }
+.date-control:has(input:focus-visible) { outline: 2px solid var(--action); outline-offset: 3px; }
+.date-control:has(input:focus-visible) input { outline: none; }
 .profile-extra-fields { margin-top: 17px; }
 .language-entries { display: grid; gap: 6px; margin: 9px 0 0; list-style: none; padding: 0; }
 .language-entries li { display: grid; grid-template-columns: minmax(0,1fr) minmax(143px,1fr) auto; align-items: center; gap: 8px 12px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; background: #f5f8fc; }

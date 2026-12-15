@@ -22,7 +22,7 @@
           <ng-container [ngTemplateOutlet]="comparison" [ngTemplateOutletContext]="{result:m,employer:true,mobile:false}" />
           @if (selectedApplication()?.applicant) {
             <p class="candidate-requirement-summary" [class.pending]="m.pending.length>0">
-              <span aria-hidden="true">{{m.pending.length?'△':'✓'}}</span>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="m.pending.length?'/assets/ui-icons.svg#triangle':'/assets/ui-icons.svg#check'"/></svg>
               {{m.pending.length?'Obrigatório pendente: '+m.pending[0].label:'Requisitos obrigatórios atendidos'}}
             </p>
           }
@@ -66,7 +66,7 @@
               <h2 id="mobile-conversations-title">Mensagens das empresas</h2>
               @for (row of candidateConversations(); track row.job.id+':'+row.application.candidateKey) {
                 <a [routerLink]="['/engenheiro/candidaturas',row.job.id,row.application.candidateKey,'mensagens']">
-                  <span><strong>{{row.job.company}}</strong><small>{{row.job.title}}</small></span><span aria-hidden="true">→</span>
+                  <span><strong>{{row.job.company}}</strong><small>{{row.job.title}}</small></span><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg>
                 </a>
               }
             </section>
@@ -215,7 +215,7 @@
 </ng-template>
 
 <ng-template #loginHome>
-  <a class="login-home" routerLink="/" aria-label="Voltar ao início"><span aria-hidden="true">←</span> Início</a>
+  <a class="login-home" routerLink="/" aria-label="Voltar ao início"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-left"/></svg> Início</a>
 </ng-template>
 
 <ng-template #compactAction let-a>
@@ -226,7 +226,7 @@
 
 <ng-template #recruiterMessageLink let-application>
   <a class="compact-action recruiter-message-link" [routerLink]="['/empresa/vagas',application.jobId,'triagem',application.candidateKey,'mensagens']">
-    {{application.status==='Processo encerrado'?'Ver conversa':'Enviar mensagem'}} <span aria-hidden="true">→</span>
+    {{application.status==='Processo encerrado'?'Ver conversa':'Enviar mensagem'}} <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg>
   </a>
 </ng-template>
 
@@ -381,7 +381,7 @@
           </div>
           <div class="profile-actions">
             <a class="compact-action" routerLink="/engenheiro">Voltar ao painel</a>
-            <button class="compact-action primary" type="submit" [disabled]="busy()||readingPhoto()">Salvar e ver oportunidades <span aria-hidden="true">→</span></button>
+            <button class="compact-action primary" type="submit" [disabled]="busy()||readingPhoto()">Salvar e ver oportunidades <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></button>
           </div>
         </form>
       </main>
@@ -541,7 +541,7 @@
         <span class="mobile-match"><ng-container [ngTemplateOutlet]="homeIcon" [ngTemplateOutletContext]="{$implicit:'target'}" />{{comparison.score}}% técnico</span>
         <span class="mobile-job-pending" [class.pending]="comparison.pendingCount">{{pendingMatchLabel(comparison.pendingCount)}}</span>
       }
-      <a class="compact-action mobile-text-action" [routerLink]="['/engenheiro/oportunidades',row.job.id]">Ver detalhes <span aria-hidden="true">→</span></a>
+      <a class="compact-action mobile-text-action" [routerLink]="['/engenheiro/oportunidades',row.job.id]">Ver detalhes <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></a>
     </div>
   </article>
 </ng-template>
@@ -565,7 +565,7 @@
     <h3>Obrigatórios</h3>
     @for (r of m.required; track $index) {
       <div class="req">
-        <span class="req-name"><span [class.pending]="!r.ok" aria-hidden="true">{{r.ok?'✓':'△'}}</span>{{r.label}}</span>
+        <span class="req-name"><svg class="ui-icon" [class.pending]="!r.ok" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="r.ok?'/assets/ui-icons.svg#check':'/assets/ui-icons.svg#triangle'"/></svg>{{r.label}}</span>
         <span class="req-desc">{{r.expected}}@if (r.actual) {<small>{{r.actual}}</small>}</span>
         <span class="req-state" [class.pending]="!r.ok">{{r.ok?'Atendido':'Pendente'}}</span>
       </div>
@@ -573,7 +573,7 @@
     @if (m.desirable.length) {
       <h3>Competências desejáveis</h3>
       @for (r of m.desirable; track $index) {
-        <div class="req"><span class="req-name"><span aria-hidden="true">{{r.ok?'✓':'+'}}</span>{{r.label}}</span>
+        <div class="req"><span class="req-name"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use [attr.href]="r.ok?'/assets/ui-icons.svg#check':'/assets/ui-icons.svg#plus'"/></svg>{{r.label}}</span>
           <span class="req-desc">{{r.ok?'Informada no perfil':'Não informada no perfil'}}</span><span class="req-state" [class.subtle]="!r.ok">{{r.ok?'Atendido':'A desenvolver'}}</span>
         </div>
       }
@@ -630,12 +630,19 @@
             <textarea [id]="fieldId" [style.height.px]="mobile?null:n.h" [value]="fieldValue(n.label)" [attr.aria-invalid]="errs()[n.label]?true:null"
               [placeholder]="n.placeholder?n.value:''" [attr.aria-describedby]="helpId" (input)="fieldChange(n.label,$any($event.target).value)"></textarea>
           }
+          @case('date') {
+            <div class="date-control">
+              <input [id]="fieldId" type="date" [value]="fieldValue(n.label)" [required]="required" [max]="latestBirthDate"
+                [attr.aria-invalid]="errs()[n.label]?true:null" [attr.aria-describedby]="helpId"
+                (input)="fieldChange(n.label,$any($event.target).value)" (keydown.enter)="submitFromField($event)">
+            </div>
+          }
           @default {
             <input [id]="fieldId" [type]="n.fieldType==='password' && passwordShown()?'text':n.fieldType" [value]="fieldValue(n.label)" [required]="required"
               [placeholder]="n.placeholder?n.value:''" [attr.inputmode]="n.fieldType==='email'?'email':n.fieldType==='tel'?'tel':inputMode(n.label)"
               [attr.autocomplete]="n.fieldType==='password'?(page().startsWith('signup')?'new-password':'current-password'):n.fieldType==='email'?'email':n.fieldType==='tel'?'tel':null"
               [attr.aria-invalid]="errs()[n.label]?true:null" [attr.aria-describedby]="helpId"
-              [attr.max]="n.fieldType==='date'?latestBirthDate:null" [attr.maxlength]="n.label==='CPF'?14:null"
+              [attr.maxlength]="n.label==='CPF'?14:null"
               (input)="inputChange(n.label,$any($event.target),$event)" (blur)="n.label==='CPF'&&checkCpf()" (keydown.enter)="submitFromField($event)">
           }
         } }

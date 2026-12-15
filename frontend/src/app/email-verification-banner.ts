@@ -12,7 +12,7 @@ import { RecruitmentStore } from './store';
     @if (pending()) {
       <aside class="verification-banner" aria-label="Verificação de e-mail pendente">
         <div class="banner-inner">
-          <span class="banner-icon" aria-hidden="true">✉</span>
+          <span class="banner-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#envelope"/></svg></span>
           <div>
             <strong>Verifique seu e-mail</strong>
             <p>Confirme seu endereço para enviar candidaturas.</p>

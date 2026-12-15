@@ -19,7 +19,7 @@
             <div class="message reply">
               <span class="sr-only">Ajuda do EloPro</span><p>{{ message.reply.answer }}</p>
               @if (message.reply.link; as link) {
-                <a [routerLink]="link.path" [fragment]="link.fragment" (click)="close(false)">{{ link.label }} <span aria-hidden="true">→</span></a>
+                <a [routerLink]="link.path" [fragment]="link.fragment" (click)="close(false)">{{ link.label }} <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></a>
               }
             </div>
           }

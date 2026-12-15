@@ -6,7 +6,7 @@
       <strong>Mensagens</strong>
     </header>
     <main class="chat-main" aria-labelledby="chat-title">
-      <a class="chat-back" [routerLink]="backLink()"><span aria-hidden="true">←</span> {{party==='engineer'?'Minhas candidaturas':room()?'Voltar ao perfil do candidato':'Gerenciar vagas'}}</a>
+      <a class="chat-back" [routerLink]="backLink()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-left"/></svg> {{party==='engineer'?'Minhas candidaturas':room()?'Voltar ao perfil do candidato':'Gerenciar vagas'}}</a>
       @if(refreshError()){ <p class="chat-error" role="status">{{refreshError()}}</p> }
       @if(room(); as conversation){
         <header class="chat-title-group">
@@ -40,7 +40,7 @@
               <div class="chat-compose-controls">
                 <textarea id="chat-message" rows="2" [maxLength]="limit" [value]="draft()" [disabled]="sending()" placeholder="Digite sua mensagem"
                   (input)="draft.set($any($event.target).value); error.set('')"></textarea>
-                <button type="submit" [disabled]="sending()||!draft().trim()">{{sending()?'Enviando…':'Enviar mensagem'}} <span aria-hidden="true">→</span></button>
+                <button type="submit" [disabled]="sending()||!draft().trim()">{{sending()?'Enviando…':'Enviar mensagem'}} <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></button>
               </div>
             </form>
           } @else if(conversation.history; as current) {

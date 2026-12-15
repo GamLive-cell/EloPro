@@ -3,8 +3,8 @@
 </header>
 <main class="verify-main" aria-labelledby="verify-title">
   <section class="verify-card">
-    <a class="verify-back" [routerLink]="backUrl()"><span aria-hidden="true">←</span> Voltar</a>
-    <div class="verify-icon" aria-hidden="true">✉</div>
+    <a class="verify-back" [routerLink]="backUrl()"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-left"/></svg> Voltar</a>
+    <div class="verify-icon"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#envelope"/></svg></div>
     <h1 id="verify-title">Verificar e-mail</h1>
     @if (account(); as current) {
       @if (current.emailVerified) {

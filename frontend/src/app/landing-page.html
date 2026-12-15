@@ -7,7 +7,7 @@
       <a href="#perguntas-frequentes">Perguntas frequentes</a>
       <a href="#para-empresas">Para empresas</a>
     </nav>
-    <a class="login" routerLink="/entrar">Entrar <span aria-hidden="true">↗</span></a>
+    <a class="login" routerLink="/entrar">Entrar <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-up-right"/></svg></a>
   </div>
 </header>
 
@@ -28,9 +28,9 @@
             @for (uf of states(); track uf) {<option [value]="uf">{{uf}}</option>}
           </select>
         </div>
-        <button class="public-button primary" type="submit">Buscar vagas <span aria-hidden="true">→</span></button>
+        <button class="public-button primary" type="submit">Buscar vagas <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></button>
       </form>
-      <a class="text-link profile-link" routerLink="/cadastro/engenheiro">Criar meu perfil <span aria-hidden="true">↗</span></a>
+      <a class="text-link profile-link" routerLink="/cadastro/engenheiro">Criar meu perfil <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-up-right"/></svg></a>
     </div>
     <img class="hero-photo" src="assets/engenharia-em-campo.jpg" width="1536" height="1024" fetchpriority="high"
       alt="Profissional de capacete conferindo uma ficha diante de painéis elétricos industriais.">
@@ -41,7 +41,7 @@
       <h2>Áreas de atuação</h2>
       <div class="specialty-links">
         @for (specialty of specialties; track specialty.name) {
-          <button type="button" [attr.aria-pressed]="activeArea()===specialty.name" (click)="browseArea(specialty.name)">{{specialty.name}} <span aria-hidden="true">↘</span></button>
+          <button type="button" [attr.aria-pressed]="activeArea()===specialty.name" (click)="browseArea(specialty.name)">{{specialty.name}} <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-down-right"/></svg></button>
         }
       </div>
     </div>
@@ -62,7 +62,7 @@
             <span class="vacancy-name"><strong>{{job.title}}</strong><span>{{job.company}} · {{job.context}}</span></span>
             <span class="vacancy-place"><strong>{{job.city}}, {{job.state}}</strong><span>{{job.mode}} · {{job.level}}</span></span>
             <span class="vacancy-pay">{{salaryRange(job)}}@if (job.salaryMin!==undefined || job.salaryMax!==undefined) {<small> / mês</small>}</span>
-            <span class="vacancy-action">Ver vaga <span class="vacancy-arrow" aria-hidden="true">↘</span></span>
+            <span class="vacancy-action">Ver vaga <svg class="ui-icon vacancy-arrow" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-down-right"/></svg></span>
           </summary>
           <div class="vacancy-detail">
             <div>
@@ -79,7 +79,7 @@
                 @if (job.certifications.length) {<li>{{job.certifications.join(', ')}}</li>}
               </ul>
               @if (job.skills.length) {<p><strong>Desejável</strong> {{job.skills.join(', ')}}</p>}
-              <a class="public-button primary" [routerLink]="['/engenheiro/oportunidades',job.id]">Abrir vaga <span aria-hidden="true">→</span></a>
+              <a class="public-button primary" [routerLink]="['/engenheiro/oportunidades',job.id]">Abrir vaga <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-right"/></svg></a>
             </div>
           </div>
         </details>
@@ -93,7 +93,7 @@
     <div class="public-width practice-inner">
       <div>
         <h2>Da busca à candidatura</h2>
-        <a class="text-link" routerLink="/cadastro/engenheiro">Criar perfil <span aria-hidden="true">↗</span></a>
+        <a class="text-link" routerLink="/cadastro/engenheiro">Criar perfil <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-up-right"/></svg></a>
       </div>
       <dl>
         <div><dt>Conheça a vaga</dt><dd>Leia as atividades e confira local, modalidade de trabalho e requisitos.</dd></div>
@@ -115,7 +115,7 @@
   <section class="employer" id="para-empresas">
     <div class="public-width employer-inner">
       <div><h2>Recrute para a sua operação</h2><p>Publique vagas, indique as certificações exigidas e veja na triagem quais requisitos cada pessoa candidata atende.</p></div>
-      <a class="public-button light" routerLink="/cadastro/empresa">Criar perfil de empresa <span aria-hidden="true">↗</span></a>
+      <a class="public-button light" routerLink="/cadastro/empresa">Criar perfil de empresa <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-up-right"/></svg></a>
     </div>
   </section>
 </main>
@@ -123,5 +123,5 @@
 <footer class="public-width public-footer">
   <div class="footer-brand"><elo-brand /></div>
   <p>Projeto integrador SENAI / Autonomia e Renda Petrobras<br>A demanda SAGA SENAI 14172, cadastrada pela MBRF S.A., motivou este projeto.</p>
-  <a class="text-link" routerLink="/entrar">Entrar <span aria-hidden="true">↗</span></a>
+  <a class="text-link" routerLink="/entrar">Entrar <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="/assets/ui-icons.svg#arrow-up-right"/></svg></a>
 </footer>
