@@ -1,0 +1,13 @@
+{
+  "name": "elopro",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": "^24.15.0"
+  },
+  "scripts": {
+    "build": "npm run build --prefix frontend && npm run build --prefix backend && node scripts/preparar-publicacao.cjs && npm ci --omit=dev --prefix dist/elopro",
+    "build:hostinger": "npm ci --include=dev --prefix frontend && npm ci --include=dev --prefix backend && npm run build",
+    "start": "node server.js"
+  }
+}

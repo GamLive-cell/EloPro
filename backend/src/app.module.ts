@@ -72,8 +72,14 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
             absoluteTtl: '7d',
             idleTtl: '1d',
             trustedOrigins: producao
-              ? []
-              : ['http://127.0.0.1:4200', 'http://localhost:4200', url.origin],
+              ? [url.origin]
+              : [
+                  ...new Set([
+                    'http://127.0.0.1:4200',
+                    'http://localhost:4200',
+                    url.origin,
+                  ]),
+                ],
           },
         };
       },

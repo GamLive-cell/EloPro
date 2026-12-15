@@ -28,7 +28,7 @@ As alterações da foto e do currículo são enviadas para a API ao salvar o per
 
 ## Compilar e hospedar
 
-Execute `npm.cmd run build`. Publique o conteúdo de `dist/elopro/browser`, configure as rotas do Angular para servir `index.html` e encaminhe `/api/**` para o NestJS no mesmo domínio HTTPS, removendo o prefixo `/api` ao encaminhar. A hospedagem estática serve a interface. Cadastro, login e perfis dependem do acesso à API.
+Para compilar somente o Angular, execute `npm.cmd run build` nesta pasta. A saída fica em `dist/elopro/browser`. Para publicar o EloPro completo, rode o build integrado na raiz do repositório e use a configuração de aplicação Node.js. [Guia de publicação](../backend/docs/publicacao.md).
 
 ## Estrutura
 

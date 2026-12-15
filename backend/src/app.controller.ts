@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Header } from '@nestjs/common';
 import { Public } from '@nestjs/authentication';
 import { AppService } from './app.service';
 
@@ -13,6 +13,7 @@ export class AppController {
   }
 
   @Get('health')
+  @Header('Cache-Control', 'no-store')
   checkHealth() {
     return this.appService.checkHealth();
   }

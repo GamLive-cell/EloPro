@@ -87,3 +87,7 @@ O [guia de candidaturas](docs/candidaturas.md) cobre o envio, a triagem, os stat
 ## Mensagens
 
 O [guia de mensagens](docs/mensagens.md) explica como a empresa inicia a conversa e como os participantes consultam o histórico.
+
+## Publicação
+
+O [guia de publicação](docs/publicacao.md) explica o build integrado, a configuração do MongoDB e da Brevo e os campos do deploy na Hostinger.
